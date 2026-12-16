@@ -431,12 +431,14 @@
       const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
       const accountMenuButton = document.getElementById('fleetAccountMenuButton');
       const accountMenu = document.getElementById('fleetAccountMenu');
+      const tripTicketStatusKey = 'fleet_trip_ticket_submission_status_v1';
       let activeView = 'view-vehicle';
       let loadedFrameView = null;
       let dashboardStarted = false;
       let dashboardLoading = false;
       let canControlFrame = false;
       let tripTicketObserver = null;
+      let fleetWorkspaceReady = false;
 
       if (accountMenuButton && accountMenu) {
         accountMenuButton.addEventListener('click', event => {
@@ -512,27 +514,193 @@
         return plateMatches ? plateMatches[plateMatches.length - 1].toUpperCase() : '—';
       }
 
-      function formatTripTicketVehicleColumn(dashboardDocument) {
+      function readTripTicketStatuses() {
+        try {
+          const serialized = localStorage.getItem(tripTicketStatusKey);
+          if (!serialized) return Object.create(null);
+          const statuses = JSON.parse(serialized);
+          if (!statuses || typeof statuses !== 'object' || Array.isArray(statuses)) {
+            throw new Error('Trip-ticket statuses must be an object.');
+          }
+          return Object.assign(Object.create(null), statuses);
+        } catch (error) {
+          console.error('Unable to read saved trip-ticket statuses.', error);
+          return Object.create(null);
+        }
+      }
+
+      function getTripTicketColumnIndexes(table) {
+        const headerRow = table.tHead?.rows[0];
+        if (!headerRow) return null;
+        const labels = Array.from(headerRow.cells).map(cell => cell.textContent.trim().toLowerCase());
+        return {
+          headerRow,
+          vehicle: labels.findIndex(label => label.includes('vehicle')),
+          dtt: labels.findIndex(label => label.includes('dtt')),
+          tripDate: labels.findIndex(label => label.includes('trip date')),
+          status: labels.findIndex(label => label.includes('submission status')),
+          action: labels.findIndex(label => label === 'action' || label === 'actions')
+        };
+      }
+
+      function getTripTicketRowKey(row, indexes) {
+        const editButton = row.querySelector('button[onclick*="editTripTicketById"]');
+        const editCall = editButton?.getAttribute('onclick') || '';
+        const idMatch = editCall.match(/editTripTicketById\(['"]([^'"]+)['"]\)/);
+        if (idMatch) return idMatch[1];
+
+        const tripDate = indexes.tripDate >= 0 ? row.cells[indexes.tripDate]?.textContent.trim() : '';
+        const dttNumber = indexes.dtt >= 0 ? row.cells[indexes.dtt]?.textContent.trim() : '';
+        let driverIndex = Array.from(indexes.headerRow.cells)
+          .findIndex(cell => cell.textContent.trim().toLowerCase().includes('driver'));
+        if (!row.querySelector('[data-fleet-dtt-status-cell]') && indexes.status >= 0 && driverIndex > indexes.status) {
+          driverIndex--;
+        }
+        const driver = driverIndex >= 0 ? row.cells[driverIndex]?.textContent.trim() : '';
+        return `${tripDate}|${dttNumber}|${driver}`;
+      }
+
+      function renderTripTicketTable(dashboardDocument) {
         const tableBody = dashboardDocument.getElementById('tripTicketTableBody');
         if (!tableBody) {
           console.warn('Fleet trip-ticket vehicle column was not found.');
+          return;
+        }
+
+        const table = tableBody.closest('table');
+        const indexes = table && getTripTicketColumnIndexes(table);
+        if (!indexes) return;
+
+        if (indexes.status < 0) {
+          const statusHeader = dashboardDocument.createElement('th');
+          statusHeader.textContent = 'Submission Status';
+          statusHeader.style.minWidth = '145px';
+          const insertAt = indexes.dtt >= 0
+            ? indexes.dtt + 1
+            : (indexes.action >= 0 ? indexes.action : indexes.headerRow.cells.length);
+          indexes.headerRow.insertBefore(statusHeader, indexes.headerRow.cells[insertAt] || null);
+        }
+
+        const currentIndexes = getTripTicketColumnIndexes(table);
+        const statuses = readTripTicketStatuses();
+        Array.from(tableBody.rows).forEach(row => {
+          if (row.cells.length === 1 && row.cells[0].colSpan > 1) {
+            if (row.cells[0].colSpan !== currentIndexes.headerRow.cells.length) {
+              row.cells[0].colSpan = currentIndexes.headerRow.cells.length;
+            }
+            return;
+          }
+
+          const vehicleCell = currentIndexes.vehicle >= 0 ? row.cells[currentIndexes.vehicle] : null;
+          if (vehicleCell) {
+            const plateNumber = getVehiclePlate(vehicleCell.textContent);
+            if (vehicleCell.textContent.trim() !== plateNumber) vehicleCell.textContent = plateNumber;
+          }
+
+          const rowKey = getTripTicketRowKey(row, currentIndexes);
+          let statusCell = row.querySelector('[data-fleet-dtt-status-cell]');
+          if (!statusCell) {
+            const insertAt = currentIndexes.status >= 0
+              ? currentIndexes.status
+              : (currentIndexes.action >= 0 ? currentIndexes.action : row.cells.length);
+            statusCell = row.insertCell(Math.min(insertAt, row.cells.length));
+            statusCell.dataset.fleetDttStatusCell = 'true';
+            statusCell.style.whiteSpace = 'nowrap';
+          }
+
+          let buttonGroup = statusCell.querySelector('[data-fleet-dtt-status-group]');
+          if (!buttonGroup) {
+            buttonGroup = dashboardDocument.createElement('div');
+            buttonGroup.dataset.fleetDttStatusGroup = 'true';
+            buttonGroup.setAttribute('role', 'group');
+            buttonGroup.setAttribute('aria-label', 'DTT submission status');
+            buttonGroup.style.display = 'flex';
+            buttonGroup.style.gap = '4px';
+            statusCell.appendChild(buttonGroup);
+          }
+
+          const selectedStatus = statuses[rowKey];
+          ['on-time', 'overdue'].forEach(status => {
+            let statusButton = buttonGroup.querySelector(`[data-fleet-dtt-status="${status}"]`);
+            if (!statusButton) {
+              statusButton = dashboardDocument.createElement('button');
+              statusButton.type = 'button';
+              statusButton.dataset.fleetDttStatus = status;
+              statusButton.dataset.fleetDttRecordKey = rowKey;
+              statusButton.textContent = status === 'on-time' ? 'On Time' : 'Overdue';
+              statusButton.setAttribute('aria-label', `Mark DTT ${rowKey} ${status === 'on-time' ? 'On Time' : 'Overdue'}`);
+              buttonGroup.appendChild(statusButton);
+            }
+            const isSelected = selectedStatus === status;
+            const color = status === 'on-time' ? '#15803d' : '#dc2626';
+            statusButton.disabled = !fleetWorkspaceReady;
+            statusButton.setAttribute('aria-pressed', String(isSelected));
+            statusButton.title = status === 'on-time' ? 'Mark this DTT as On Time' : 'Mark this DTT as Overdue';
+            statusButton.style.cssText = [
+              'min-width:0',
+              'min-height:0',
+              'padding:4px 7px',
+              'border-radius:999px',
+              `border:1px solid ${isSelected ? color : '#cbd5e1'}`,
+              `background:${isSelected ? (status === 'on-time' ? '#dcfce7' : '#fee2e2') : '#fff'}`,
+              `color:${isSelected ? color : '#475569'}`,
+              'font:600 0.68rem Poppins, Arial, sans-serif',
+              'white-space:nowrap',
+              `cursor:${fleetWorkspaceReady ? 'pointer' : 'not-allowed'}`,
+              `opacity:${fleetWorkspaceReady ? '1' : '0.55'}`
+            ].join(';');
+          });
+        });
+      }
+
+      function formatTripTicketVehicleColumn(dashboardDocument) {
+        const tableBody = dashboardDocument.getElementById('tripTicketTableBody');
+        if (!tableBody) {
+          console.warn('Fleet trip-ticket table was not found.');
           return null;
         }
 
-        const renderPlateNumbers = () => {
-          Array.from(tableBody.rows).forEach(row => {
-            const vehicleCell = row.cells[2];
-            if (!vehicleCell) return;
-            const plateNumber = getVehiclePlate(vehicleCell.textContent);
-            if (vehicleCell.textContent.trim() !== plateNumber) vehicleCell.textContent = plateNumber;
-          });
-        };
-        renderPlateNumbers();
+        const render = () => renderTripTicketTable(dashboardDocument);
+        render();
+        dashboardDocument.addEventListener('click', event => {
+          const statusButton = event.target.closest?.('button[data-fleet-dtt-status]');
+          if (!statusButton || statusButton.disabled) return;
+          const rowKey = statusButton.dataset.fleetDttRecordKey;
+          const status = statusButton.dataset.fleetDttStatus;
+          if (!rowKey || !['on-time', 'overdue'].includes(status)) return;
 
-        const observer = new MutationObserver(renderPlateNumbers);
+          try {
+            const statuses = readTripTicketStatuses();
+            statuses[rowKey] = status;
+            localStorage.setItem(tripTicketStatusKey, JSON.stringify(statuses));
+            render();
+            window.dispatchEvent(new Event('fleet-data-changed'));
+          } catch (error) {
+            console.error('Unable to save the trip-ticket submission status.', error);
+            const statusElement = document.getElementById('fleetCloudStatus');
+            if (statusElement) statusElement.textContent = `Unable to save DTT status: ${error.message}`;
+          }
+        });
+
+        const observer = new MutationObserver(render);
         observer.observe(tableBody, { childList: true, subtree: true, characterData: true });
         return observer;
       }
+
+      function refreshTripTicketStatuses() {
+        try {
+          const dashboardDocument = dashboard.contentDocument;
+          if (dashboardDocument) renderTripTicketTable(dashboardDocument);
+        } catch (error) {
+          console.error('Unable to refresh Fleet trip-ticket statuses.', error);
+        }
+      }
+
+      window.addEventListener('fleet-workspace-ready', () => {
+        fleetWorkspaceReady = true;
+        refreshTripTicketStatuses();
+      });
+      window.addEventListener('fleet-state-applied', refreshTripTicketStatuses);
 
       function activateInFrame(viewId) {
         try {
