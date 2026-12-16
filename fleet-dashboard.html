@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
   <title>Fleet Management Dashboard - R-II Builders</title>
+  <link rel="icon" type="image/png" href="./RII_Logo.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     :root {
       color-scheme: light;
-      font-family: Arial, sans-serif;
+      font-family: Poppins, Arial, sans-serif;
       color: #172033;
-      background: #f1f5f9;
+      background: #f4f7fb;
     }
 
     * { box-sizing: border-box; }
@@ -20,147 +22,211 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
     }
 
     header {
-      min-height: 64px;
-      padding: 12px 22px;
+      height: 46px;
+      flex: 0 0 46px;
+      padding: 0 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
       color: #fff;
       background: #1e355f;
-      box-shadow: 0 2px 8px #0f172a24;
+      border-bottom: 2px solid #fcae16;
     }
 
-    header h1 {
-      margin: 0;
-      font-size: 1.15rem;
+    .brand {
+      display: flex;
+      min-width: 185px;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
     }
 
-    header a {
+    .brand img {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+
+    .portal-title {
+      overflow: hidden;
       color: #fff;
-      font-size: 0.9rem;
-      text-decoration: none;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.045em;
+      text-align: center;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-
-    header a:hover { text-decoration: underline; }
 
     .portal-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
+      justify-content: flex-end;
+      gap: 5px;
+      white-space: nowrap;
     }
 
-    .portal-actions button {
-      border: 1px solid #ffffff55;
-      border-radius: 7px;
-      background: #ffffff12;
+    .portal-actions button,
+    .portal-actions a {
+      padding: 6px 8px;
+      border: 1px solid #ffffff3d;
+      border-radius: 6px;
+      background: transparent;
       color: #fff;
       cursor: pointer;
       font: inherit;
-      padding: 7px 10px;
+      font-size: 0.65rem;
+      text-decoration: none;
     }
 
-    .portal-actions button:hover { background: #ffffff24; }
+    .portal-actions button:hover,
+    .portal-actions a:hover { background: #ffffff1c; }
 
     #fleetCloudStatus {
-      max-width: 280px;
-      font-size: 0.78rem;
+      max-width: 180px;
+      overflow: hidden;
+      font-size: 0.62rem;
       text-align: right;
+      text-overflow: ellipsis;
     }
 
     .workspace {
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: 250px minmax(0, 1fr);
+      grid-template-columns: 160px minmax(0, 1fr);
     }
 
     nav {
-      padding: 18px 12px;
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      gap: 3px;
+      padding: 10px 8px 0;
       background: #fff;
-      border-right: 1px solid #dbe3ee;
+      border-right: 1px solid #e1e7ef;
     }
 
     .nav-heading {
-      margin: 16px 10px 8px;
+      margin: 3px 7px 6px;
       color: #64748b;
-      font-size: 0.7rem;
+      font-size: 0.58rem;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
 
-    .nav-heading:first-child { margin-top: 0; }
+    .nav-heading:not(:first-child) { margin-top: 14px; }
 
     nav button {
       width: 100%;
-      padding: 10px 12px;
+      display: flex;
+      min-height: 31px;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
       border: 0;
-      border-radius: 7px;
+      border-radius: 5px;
       background: transparent;
       color: #334155;
       cursor: pointer;
       font: inherit;
+      font-size: 0.66rem;
       text-align: left;
     }
 
-    nav button:hover { background: #f1f5f9; }
+    nav button i {
+      width: 14px;
+      color: #64748b;
+      text-align: center;
+    }
+
+    nav button:hover { background: #f8fafc; }
 
     nav button[aria-current="page"] {
-      background: #e8eef8;
+      background: #fff4df;
       color: #1e355f;
       font-weight: 700;
     }
 
-    main { min-width: 0; min-height: 0; }
+    nav button[aria-current="page"] i { color: #d97706; }
+
+    .sidebar-footer {
+      margin: auto -8px 0;
+      padding: 10px 9px;
+      border-top: 1px solid #e1e7ef;
+      color: #64748b;
+      font-size: 0.55rem;
+      line-height: 1.5;
+    }
+
+    .sidebar-footer strong { display: block; color: #1e355f; }
+    .sidebar-footer span { color: #d97706; font-weight: 600; }
+
+    main { min-width: 0; min-height: 0; background: #f4f7fb; }
 
     iframe {
       display: block;
       width: 100%;
       height: 100%;
-      min-height: calc(100vh - 64px);
+      min-height: calc(100vh - 46px);
       border: 0;
-      background: #f8fafc;
+      background: #f4f7fb;
     }
 
     @media (max-width: 760px) {
-      header { flex-wrap: wrap; }
-      .portal-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-      #fleetCloudStatus { max-width: none; width: 100%; text-align: left; }
-      .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(65vh, 1fr); }
-      nav { display: flex; gap: 6px; overflow-x: auto; border-right: 0; border-bottom: 1px solid #dbe3ee; }
-      .nav-heading { display: none; }
+      header { height: auto; min-height: 46px; flex-wrap: wrap; padding: 6px 10px; }
+      .brand { min-width: 0; }
+      .portal-title { order: 3; width: 100%; text-align: left; }
+      .portal-actions { flex-wrap: wrap; }
+      #fleetCloudStatus { max-width: 100%; width: 100%; text-align: left; }
+      .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(60vh, 1fr); }
+      nav { flex-direction: row; overflow-x: auto; padding: 6px; border-right: 0; border-bottom: 1px solid #e1e7ef; }
+      .nav-heading, .sidebar-footer { display: none; }
       nav button { width: auto; flex: 0 0 auto; white-space: nowrap; }
-      iframe { min-height: 65vh; }
+      iframe { min-height: 60vh; }
     }
   </style>
 </head>
-<body data-dashboard-path="../Admin Request Mgt/admin-forms/admin-dashboard.html">
+<body data-dashboard-path="../../Admin Request Mgt/admin-forms/admin-dashboard.html">
   <header>
-    <h1>Fleet Mgt System</h1>
+    <div class="brand">
+      <img src="./RII_Logo.png" alt="">
+      <span>R-II BUILDERS, INC.</span>
+    </div>
+    <strong class="portal-title">FLEET MANAGEMENT DASHBOARD</strong>
     <div class="portal-actions">
       <span id="fleetCloudStatus" role="status">Checking shared workspace...</span>
-      <button type="button" id="fleetExportBackup">Export Backup</button>
-      <button type="button" id="fleetImportBackup">Import Backup</button>
-      <button type="button" id="fleetSignOut">Sign out</button>
-      <a id="backToAdminLink" href="../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top">Back to Admin Request Mgt</a>
+      <button type="button" id="fleetExportBackup" title="Export Fleet backup" aria-label="Export Fleet backup"><i class="fa-solid fa-file-export"></i></button>
+      <button type="button" id="fleetImportBackup" title="Import Fleet backup" aria-label="Import Fleet backup"><i class="fa-solid fa-file-import"></i></button>
+      <button type="button" id="fleetSignOut" title="Sign out" aria-label="Sign out"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+      <a id="backToAdminLink" href="../../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top" title="Back to Admin Request Management" aria-label="Back to Admin Request Management"><i class="fa-solid fa-arrow-left"></i></a>
     </div>
   </header>
   <input type="file" id="fleetImportFile" accept=".json,application/json" hidden>
   <div class="workspace">
     <nav aria-label="Fleet management">
       <div class="nav-heading">Fleet Management</div>
-      <button type="button" data-view="view-vehicle">Vehicle Dispatch Board</button>
-      <button type="button" data-view="view-driver-kra">Driver KRA &amp; KPI</button>
-      <button type="button" data-view="view-company-vehicles">List of Company Vehicles</button>
-      <button type="button" data-view="view-trip-tickets">Drivers Trip Ticket</button>
-      <button type="button" data-view="view-lto-renewals">LTO OR Renewals</button>
-      <button type="button" data-view="view-vehicle-insurance">Vehicle Insurance</button>
+      <button type="button" data-view="view-vehicle" disabled><i class="fa-solid fa-car-side"></i> Vehicle Dispatch Board</button>
+      <button type="button" data-view="view-driver-kra" disabled><i class="fa-solid fa-chart-line"></i> Driver KRA &amp; KPI</button>
+      <button type="button" data-view="view-company-vehicles" disabled><i class="fa-solid fa-truck"></i> List of Company Vehicles</button>
+      <button type="button" data-view="view-trip-tickets" disabled><i class="fa-solid fa-ticket"></i> Drivers Trip Ticket</button>
+      <button type="button" data-view="view-lto-renewals" disabled><i class="fa-solid fa-id-card"></i> LTO OR Renewals</button>
+      <button type="button" data-view="view-vehicle-insurance" disabled><i class="fa-solid fa-shield-halved"></i> Vehicle Insurance</button>
       <div class="nav-heading">Shared Data</div>
-      <button type="button" data-view="view-lessees">Data Registry</button>
+      <button type="button" data-view="view-lessees" disabled><i class="fa-solid fa-database"></i> Data Registry</button>
+      <div class="sidebar-footer">
+        <strong>Fleet Management Module</strong>
+        R-II Builders, Inc. &copy; 2026<br>
+        <span>developed by leo worksuite</span>
+      </div>
     </nav>
     <main>
       <iframe id="fleetDashboard" title="Fleet management dashboard" referrerpolicy="same-origin"></iframe>
@@ -187,6 +253,23 @@
       }
       const dashboard = document.getElementById('fleetDashboard');
       const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
+
+      dashboard.addEventListener('load', () => {
+        try {
+          const dashboardDocument = dashboard.contentDocument;
+          if (!dashboardDocument || !dashboardDocument.querySelector('#view-vehicle')) return;
+          const portalStyle = dashboardDocument.createElement('style');
+          portalStyle.textContent = [
+            '.header, .sidebar { display: none !important; }',
+            'main { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }',
+            '.content { margin: 0 !important; padding: 20px !important; }',
+            '.footer { display: none !important; }',
+          ].join('\n');
+          dashboardDocument.head.appendChild(portalStyle);
+        } catch (error) {
+          console.error('Unable to apply the Fleet portal layout to the dashboard.', error);
+        }
+      });
 
       function showView(viewId, updateAddress) {
         const selectedView = allowedViews.has(viewId) ? viewId : 'view-vehicle';
@@ -215,7 +298,12 @@
         button.addEventListener('click', () => showView(button.dataset.view, true));
       });
 
-      showView(new URLSearchParams(window.location.search).get('view'), false);
+      window.addEventListener('fleet-auth-ready', () => {
+        buttons.forEach(button => {
+          button.disabled = false;
+        });
+        showView(new URLSearchParams(window.location.search).get('view'), false);
+      }, { once: true });
     })();
   </script>
   <script type="module" src="./src/fleet-cloud.js"></script>

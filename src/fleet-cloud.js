@@ -144,15 +144,43 @@ async function initialize() {
     return;
   }
   if (!isApprovedEmail(userData.user.email)) {
-    await supabase.auth.signOut();
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
     setStatus('Fleet access denied');
     window.location.replace('./index.html');
     return;
   }
 
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role, full_name, approval_status')
+    .eq('id', userData.user.id)
+    .single();
+  if (profileError || !profile) {
+    setStatus('Your account profile is not ready. Contact an administrator.');
+    window.location.replace('./index.html');
+    return;
+  }
+  if (profile.approval_status !== 'approved' || String(profile.role || '').toLowerCase() !== 'admin') {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
+    setStatus('An approved administrator account is required for Fleet.');
+    window.location.replace('./index.html');
+    return;
+  }
+
+  sessionStorage.setItem('isAuthenticated', 'true');
+  sessionStorage.setItem('userRole', profile.role);
+  sessionStorage.setItem('userFullName', profile.full_name || userData.user.email || 'Administrator');
   currentUser = userData.user;
+  window.dispatchEvent(new Event('fleet-auth-ready'));
   supabase.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT') window.location.replace('./index.html');
+    if (event === 'SIGNED_OUT') {
+      sessionStorage.removeItem('isAuthenticated');
+      sessionStorage.removeItem('userRole');
+      sessionStorage.removeItem('userFullName');
+      window.location.replace('./index.html');
+    }
   });
 
   try {
@@ -221,6 +249,9 @@ document.getElementById('fleetSignOut')?.addEventListener('click', async (event)
   try {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
+    sessionStorage.removeItem('isAuthenticated');
+    sessionStorage.removeItem('userRole');
+    sessionStorage.removeItem('userFullName');
     window.location.replace('./index.html');
   } catch (error) {
     button.disabled = false;

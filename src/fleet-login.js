@@ -44,6 +44,32 @@ function setCookieConsent(value) {
   cookieDialog.hidden = true;
 }
 
+async function establishDashboardAccess(user) {
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('role, full_name, approval_status')
+    .eq('id', user.id)
+    .single();
+
+  if (error || !profile) {
+    throw new Error('Your account profile is not ready. Please contact an administrator.');
+  }
+  if (profile.approval_status !== 'approved') {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
+    throw new Error('Your account is not approved to access the Fleet dashboard.');
+  }
+  if (String(profile.role || '').toLowerCase() !== 'admin') {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
+    throw new Error('An approved administrator account is required for the Fleet dashboard.');
+  }
+
+  sessionStorage.setItem('isAuthenticated', 'true');
+  sessionStorage.setItem('userRole', profile.role);
+  sessionStorage.setItem('userFullName', profile.full_name || user.email || 'Administrator');
+}
+
 if (consent) cookieBanner.hidden = true;
 if (consent === 'accepted') {
   const rememberedEmail = localStorage.getItem(EMAIL_KEY);
@@ -94,6 +120,7 @@ async function redirectExistingSession() {
     showError('Use an authorized R-II Builders email address.');
     return;
   }
+  await establishDashboardAccess(userData.user);
   window.location.replace('./fleet-dashboard.html');
 }
 
@@ -128,6 +155,7 @@ form.addEventListener('submit', async (event) => {
       showError('Use an authorized R-II Builders email address.');
       return;
     }
+    await establishDashboardAccess(data.user);
 
     if (rememberMe.checked && localStorage.getItem(CONSENT_KEY) === 'accepted') {
       localStorage.setItem(EMAIL_KEY, data.user.email.toLowerCase());
@@ -137,7 +165,9 @@ form.addEventListener('submit', async (event) => {
     window.location.replace('./fleet-dashboard.html');
   } catch (error) {
     console.error('Fleet sign-in failed.', error);
-    showError('Unable to reach the authentication service. Check your connection and try again.');
+    showError(error instanceof Error
+      ? error.message
+      : 'Unable to reach the authentication service. Check your connection and try again.');
   } finally {
     signInButton.disabled = false;
     signInButton.textContent = 'Sign In';
@@ -146,5 +176,5 @@ form.addEventListener('submit', async (event) => {
 
 redirectExistingSession().catch((error) => {
   console.error('Unable to verify the Fleet session.', error);
-  showError('Unable to verify your session. Refresh the page and try again.');
+  showError(error instanceof Error ? error.message : 'Unable to verify your session. Refresh the page and try again.');
 });

@@ -13,6 +13,9 @@ adds the following shared-workspace operations:
 
 `index.html` is the Fleet sign-in page. After authentication it opens
 `fleet-dashboard.html`, which hosts the Fleet management panel.
+The panel uses the existing Fleet views and Supabase tables from the Admin
+dashboard; it does not import Property Management records. Sign-in requires an
+approved administrator profile because the embedded dashboard enforces that role.
 
 ## Supabase setup
 
