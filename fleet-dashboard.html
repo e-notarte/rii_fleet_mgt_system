@@ -480,10 +480,10 @@
           '.fleet-sched-header { gap: 10px !important; margin-bottom: 12px !important; }',
           '.fleet-sched-kpi-grid { gap: 8px !important; margin-bottom: 12px !important; }',
           '.fleet-sched-kpi-card { padding: 10px 12px !important; }',
-          '#view-vehicle-insurance .fleet-sched-toolbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 8px !important; }',
-          '#view-vehicle-insurance .fleet-sched-filters { display: grid !important; grid-template-columns: minmax(180px, 1.3fr) repeat(3, minmax(120px, 1fr)); gap: 8px !important; }',
-          '#view-vehicle-insurance .fleet-sched-search-wrap { min-width: 0 !important; max-width: none !important; }',
-          '#view-vehicle-insurance .fleet-sched-filters select { width: 100% !important; min-width: 0 !important; }',
+          '#view-lto-renewals .fleet-sched-toolbar, #view-vehicle-insurance .fleet-sched-toolbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center !important; gap: 8px !important; }',
+          '#view-lto-renewals .fleet-sched-filters, #view-vehicle-insurance .fleet-sched-filters { display: grid !important; grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(120px, 1fr)); align-items: center !important; gap: 8px !important; min-width: 0 !important; }',
+          '#view-lto-renewals .fleet-sched-search-wrap, #view-vehicle-insurance .fleet-sched-search-wrap { width: 100% !important; min-width: 0 !important; max-width: none !important; }',
+          '#view-lto-renewals .fleet-sched-filters select, #view-vehicle-insurance .fleet-sched-filters select { width: 100% !important; min-width: 0 !important; }',
           '#view-vehicle-insurance .fleet-sched-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 0.68rem !important; }',
           '#view-vehicle-insurance .fleet-sched-table th { width: auto !important; min-width: 0 !important; padding: 7px 5px !important; white-space: normal !important; overflow-wrap: anywhere; }',
           '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(1) { width: 14% !important; }',
@@ -497,7 +497,7 @@
           '#view-vehicle-insurance .fleet-sched-table td:last-child > div { gap: 3px !important; }',
           '#view-vehicle-insurance .fleet-sched-table td:last-child .fleet-sched-row-btn { padding: 4px 5px !important; font-size: 0.65rem !important; }',
           '.kra-detail-table thead tr, .kra-detail-table thead th { background: #1E355F !important; color: #ffffff !important; border-color: #1E355F !important; }',
-          '@media (max-width: 760px) { #view-vehicle-insurance .fleet-sched-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-vehicle-insurance .fleet-sched-table { min-width: 800px !important; table-layout: auto !important; } }',
+          '@media (max-width: 760px) { #view-lto-renewals .fleet-sched-filters, #view-vehicle-insurance .fleet-sched-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-vehicle-insurance .fleet-sched-table { min-width: 800px !important; table-layout: auto !important; } }',
         ].join('\n');
         dashboardDocument.head.appendChild(portalStyle);
       }
