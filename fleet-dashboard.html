@@ -358,8 +358,6 @@
     <strong class="portal-title">FLEET MANAGEMENT DASHBOARD</strong>
     <div class="portal-actions">
       <span id="fleetCloudStatus" role="status">Checking shared workspace...</span>
-      <button type="button" id="fleetExportBackup" title="Export Fleet backup" aria-label="Export Fleet backup"><i class="fa-solid fa-file-export"></i></button>
-      <button type="button" id="fleetImportBackup" title="Import Fleet backup" aria-label="Import Fleet backup"><i class="fa-solid fa-file-import"></i></button>
       <div class="fleet-account-wrap">
         <button type="button" class="fleet-account-button" id="fleetAccountMenuButton" aria-haspopup="menu" aria-expanded="false">
           <span id="fleetAccountName">Fleet Admin</span>
@@ -378,10 +376,8 @@
           </button>
         </div>
       </div>
-      <a id="backToAdminLink" href="../../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top" title="Back to Admin Request Management" aria-label="Back to Admin Request Management"><i class="fa-solid fa-arrow-left"></i></a>
     </div>
   </header>
-  <input type="file" id="fleetImportFile" accept=".json,application/json" hidden>
   <div class="workspace">
     <nav aria-label="Fleet management">
       <div class="nav-heading">Fleet Management</div>
@@ -422,10 +418,6 @@
       const dashboardPath = isGitHubPages
         ? 'https://e-notarte.github.io/rii-admin-forms/admin-dashboard.html'
         : document.body.dataset.dashboardPath;
-      const backToAdminLink = document.getElementById('backToAdminLink');
-      if (backToAdminLink && isGitHubPages) {
-        backToAdminLink.href = dashboardPath;
-      }
       const dashboard = document.getElementById('fleetDashboard');
       const frameLoading = document.getElementById('fleetFrameLoading');
       const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
