@@ -135,9 +135,7 @@ async function initialize() {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session) {
     setStatus('Fleet authentication required');
-    window.location.replace(window.location.hostname.endsWith('github.io')
-      ? 'https://e-notarte.github.io/rii-admin-forms/index.html'
-      : '../Admin Request Mgt/admin-forms/index.html');
+    window.location.replace('./index.html');
     return;
   }
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -148,13 +146,15 @@ async function initialize() {
   if (!isApprovedEmail(userData.user.email)) {
     await supabase.auth.signOut();
     setStatus('Fleet access denied');
-    window.location.replace(window.location.hostname.endsWith('github.io')
-      ? 'https://e-notarte.github.io/rii-admin-forms/index.html'
-      : '../Admin Request Mgt/admin-forms/index.html');
+    window.location.replace('./index.html');
     return;
   }
 
   currentUser = userData.user;
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') window.location.replace('./index.html');
+  });
+
   try {
     const record = await fetchWorkspace();
     if (record) {
@@ -214,6 +214,19 @@ async function initialize() {
       }
     });
 }
+
+document.getElementById('fleetSignOut')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    window.location.replace('./index.html');
+  } catch (error) {
+    button.disabled = false;
+    setStatus(`Unable to sign out: ${error.message}`);
+  }
+});
 
 exportButton?.addEventListener('click', () => {
   const payload = {

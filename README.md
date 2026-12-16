@@ -11,6 +11,9 @@ adds the following shared-workspace operations:
 - JSON backup export and restore/import
 - No seeded or copied Property Management records
 
+`index.html` is the Fleet sign-in page. After authentication it opens
+`fleet-dashboard.html`, which hosts the Fleet management panel.
+
 ## Supabase setup
 
 Run `supabase/migrations/20261216110000_create_fleet_management_state.sql` in

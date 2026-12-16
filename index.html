@@ -2,221 +2,342 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Fleet Mgt System - R-II Builders</title>
+  <meta name="referrer" content="no-referrer">
+  <title>Sign In | Fleet Management - R-II Builders</title>
+  <link rel="icon" type="image/png" href="./RII_Logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     :root {
-      color-scheme: light;
-      font-family: Arial, sans-serif;
-      color: #172033;
-      background: #f1f5f9;
+      font-family: Poppins, Arial, sans-serif;
+      color: #2d3748;
+      background: #f4f7f6;
+      --primary: #1e355f;
+      --primary-dark: #152748;
+      --accent: #fcae16;
+      --border: #e2e8f0;
+      --muted: #718096;
+      --error: #b91c1c;
     }
 
     * { box-sizing: border-box; }
 
     body {
-      margin: 0;
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
+      margin: 0;
+      padding: 24px 16px;
+      display: grid;
+      place-items: center;
+      overflow-x: hidden;
     }
 
-    header {
-      min-height: 64px;
-      padding: 12px 22px;
+    .background-video {
+      position: fixed;
+      inset: 50% auto auto 50%;
+      z-index: 0;
+      min-width: 100%;
+      min-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: cover;
+      transform: translate(-50%, -50%);
+      filter: brightness(.85) saturate(1.35);
+    }
+
+    .login-card {
+      position: relative;
+      z-index: 1;
+      width: min(100%, 440px);
+      padding: 42px;
+      overflow: hidden;
+      border-radius: 18px;
+      background: #fffffff0;
+      box-shadow: 0 15px 40px #0000004d;
+      backdrop-filter: blur(12px);
+    }
+
+    .login-card::before {
+      position: absolute;
+      inset: 0 0 auto;
+      height: 6px;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      content: "";
+    }
+
+    .brand {
+      margin-bottom: 30px;
+      text-align: center;
+    }
+
+    .brand img {
+      width: 82px;
+      height: 82px;
+      margin-bottom: 12px;
+      object-fit: contain;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      color: var(--primary);
+      font-size: 1.65rem;
+    }
+
+    .brand p {
+      margin: 0;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .error-message {
+      display: none;
+      gap: 9px;
+      align-items: flex-start;
+      margin-bottom: 18px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #ef44441a;
+      color: var(--error);
+      font-size: .85rem;
+    }
+
+    .error-message.visible { display: flex; }
+
+    .form-group { margin-bottom: 18px; }
+
+    label {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--primary);
+      font-size: .85rem;
+      font-weight: 600;
+    }
+
+    .input-wrapper { position: relative; }
+
+    .input-wrapper > i {
+      position: absolute;
+      top: 50%;
+      left: 14px;
+      color: var(--muted);
+      transform: translateY(-50%);
+    }
+
+    input[type="email"], input[type="password"], input[type="text"] {
+      width: 100%;
+      padding: 12px 42px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+      background: #f8fafc;
+      color: #2d3748;
+      font: inherit;
+      font-size: .92rem;
+    }
+
+    input:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px #1e355f1a;
+    }
+
+    .password-toggle {
+      position: absolute;
+      top: 50%;
+      right: 9px;
+      padding: 7px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transform: translateY(-50%);
+    }
+
+    .options {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin: 4px 0 22px;
+      font-size: .82rem;
+    }
+
+    .remember {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      color: #fff;
-      background: #1e355f;
-      box-shadow: 0 2px 8px #0f172a24;
-    }
-
-    header h1 {
+      gap: 7px;
       margin: 0;
-      font-size: 1.15rem;
+      color: #475569;
+      cursor: pointer;
+      font-weight: 400;
     }
 
-    header a {
-      color: #fff;
-      font-size: 0.9rem;
+    .remember input { accent-color: var(--primary); }
+
+    .forgot-link {
+      color: var(--primary);
+      font-weight: 500;
       text-decoration: none;
     }
 
-    header a:hover { text-decoration: underline; }
-
-    .portal-actions {
+    .sign-in {
       display: flex;
+      width: 100%;
+      min-height: 48px;
       align-items: center;
-      gap: 8px;
-    }
-
-    .portal-actions button {
-      border: 1px solid #ffffff55;
-      border-radius: 7px;
-      background: #ffffff12;
-      color: #fff;
+      justify-content: center;
+      border: 0;
+      border-radius: 8px;
+      background: var(--primary);
+      color: white;
       cursor: pointer;
       font: inherit;
-      padding: 7px 10px;
+      font-weight: 600;
     }
 
-    .portal-actions button:hover { background: #ffffff24; }
+    .sign-in:hover { background: var(--primary-dark); }
+    .sign-in:disabled { cursor: wait; opacity: .7; }
+    .footer { margin: 22px 0 0; color: var(--muted); font-size: .75rem; text-align: center; }
 
-    #fleetCloudStatus {
-      max-width: 280px;
-      font-size: 0.78rem;
-      text-align: right;
+    .cookie-banner {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 3;
+      width: min(420px, calc(100vw - 40px));
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fffffffa;
+      box-shadow: 0 10px 30px #0f172a33;
+      font-size: .8rem;
     }
 
-    .workspace {
-      flex: 1;
-      min-height: 0;
+    .cookie-banner[hidden], .cookie-dialog[hidden] { display: none; }
+    .cookie-banner h2, .cookie-dialog h2 { margin: 0 0 6px; color: var(--primary); font-size: 1rem; }
+    .cookie-banner p, .cookie-dialog p { margin: 0; color: var(--muted); line-height: 1.5; }
+    .cookie-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .cookie-actions button { padding: 8px 12px; border: 0; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; }
+    .cookie-primary { background: var(--primary); color: #fff; }
+    .cookie-secondary { background: #e2e8f0; color: var(--primary); }
+    .cookie-link { background: transparent; color: var(--primary); }
+
+    .cookie-dialog {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
       display: grid;
-      grid-template-columns: 250px minmax(0, 1fr);
+      place-items: center;
+      padding: 20px;
+      background: #0f172a8c;
     }
 
-    nav {
-      padding: 18px 12px;
+    .cookie-dialog section {
+      width: min(100%, 420px);
+      padding: 22px;
+      border-radius: 12px;
       background: #fff;
-      border-right: 1px solid #dbe3ee;
+      box-shadow: 0 15px 40px #0f172a40;
     }
 
-    .nav-heading {
-      margin: 16px 10px 8px;
-      color: #64748b;
-      font-size: 0.7rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+    .cookie-option {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
     }
 
-    .nav-heading:first-child { margin-top: 0; }
+    .cookie-option strong, .cookie-option small { display: block; }
+    .cookie-option strong { color: var(--primary); }
+    .cookie-option small { color: var(--muted); }
+    .cookie-option input { accent-color: var(--primary); }
 
-    nav button {
-      width: 100%;
-      padding: 10px 12px;
-      border: 0;
-      border-radius: 7px;
-      background: transparent;
-      color: #334155;
-      cursor: pointer;
-      font: inherit;
-      text-align: left;
-    }
-
-    nav button:hover { background: #f1f5f9; }
-
-    nav button[aria-current="page"] {
-      background: #e8eef8;
-      color: #1e355f;
-      font-weight: 700;
-    }
-
-    main { min-width: 0; min-height: 0; }
-
-    iframe {
-      display: block;
-      width: 100%;
-      height: 100%;
-      min-height: calc(100vh - 64px);
-      border: 0;
-      background: #f8fafc;
-    }
-
-    @media (max-width: 760px) {
-      header { flex-wrap: wrap; }
-      .portal-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-      #fleetCloudStatus { max-width: none; width: 100%; text-align: left; }
-      .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(65vh, 1fr); }
-      nav { display: flex; gap: 6px; overflow-x: auto; border-right: 0; border-bottom: 1px solid #dbe3ee; }
-      .nav-heading { display: none; }
-      nav button { width: auto; flex: 0 0 auto; white-space: nowrap; }
-      iframe { min-height: 65vh; }
+    @media (max-width: 480px) {
+      .login-card { padding: 36px 24px; }
+      .cookie-banner { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
     }
   </style>
 </head>
-<body data-dashboard-path="../Admin Request Mgt/admin-forms/admin-dashboard.html">
-  <header>
-    <h1>Fleet Mgt System</h1>
-    <div class="portal-actions">
-      <span id="fleetCloudStatus" role="status">Checking shared workspace...</span>
-      <button type="button" id="fleetExportBackup">Export Backup</button>
-      <button type="button" id="fleetImportBackup">Import Backup</button>
-      <a id="backToAdminLink" href="../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top">Back to Admin Request Mgt</a>
+<body>
+  <video class="background-video" autoplay muted loop playsinline aria-hidden="true">
+    <source src="./RII_Video.mp4" type="video/mp4">
+  </video>
+
+  <main class="login-card">
+    <div class="brand">
+      <img src="./RII_Logo.png" alt="R-II Builders logo">
+      <h1>Welcome Back</h1>
+      <p>Fleet Management System</p>
     </div>
-  </header>
-  <input type="file" id="fleetImportFile" accept=".json,application/json" hidden>
-  <div class="workspace">
-    <nav aria-label="Fleet management">
-      <div class="nav-heading">Fleet Management</div>
-      <button type="button" data-view="view-vehicle">Vehicle Dispatch Board</button>
-      <button type="button" data-view="view-driver-kra">Driver KRA &amp; KPI</button>
-      <button type="button" data-view="view-company-vehicles">List of Company Vehicles</button>
-      <button type="button" data-view="view-trip-tickets">Drivers Trip Ticket</button>
-      <button type="button" data-view="view-lto-renewals">LTO OR Renewals</button>
-      <button type="button" data-view="view-vehicle-insurance">Vehicle Insurance</button>
-      <div class="nav-heading">Shared Data</div>
-      <button type="button" data-view="view-lessees">Data Registry</button>
-    </nav>
-    <main>
-      <iframe id="fleetDashboard" title="Fleet management dashboard" referrerpolicy="same-origin"></iframe>
-    </main>
+
+    <div class="error-message" id="loginError" role="alert" aria-live="polite">
+      <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+      <span></span>
+    </div>
+
+    <form id="loginForm" novalidate>
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <div class="input-wrapper">
+          <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+          <input id="email" name="email" type="email" placeholder="name@riibuilders.com.ph"
+            autocomplete="username" required>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <div class="input-wrapper">
+          <i class="fa-solid fa-lock" aria-hidden="true"></i>
+          <input id="password" name="password" type="password" placeholder="Enter your password"
+            autocomplete="current-password" required>
+          <button class="password-toggle" id="togglePassword" type="button" aria-label="Show password"
+            title="Show password"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      <div class="options">
+        <label class="remember"><input id="rememberMe" type="checkbox"> Remember me</label>
+        <a class="forgot-link" id="forgotPassword" href="#">Forgot password?</a>
+      </div>
+      <button class="sign-in" id="signInButton" type="submit">Sign In</button>
+    </form>
+
+    <p class="footer">Need access? Contact your system administrator.<br>
+      &copy; 2026 R-II Builders, Inc. All Rights Reserved.</p>
+  </main>
+
+  <aside class="cookie-banner" id="cookieBanner" role="region" aria-label="Cookie settings">
+    <h2>Cookie settings</h2>
+    <p>Essential storage keeps you signed in. Optional storage can remember your email on this device.</p>
+    <div class="cookie-actions">
+      <button class="cookie-primary" id="acceptOptional" type="button">Accept optional</button>
+      <button class="cookie-secondary" id="rejectOptional" type="button">Reject optional</button>
+      <button class="cookie-link" id="openCookieSettings" type="button">Settings</button>
+    </div>
+  </aside>
+
+  <div class="cookie-dialog" id="cookieDialog" hidden>
+    <section role="dialog" aria-modal="true" aria-labelledby="cookieDialogTitle">
+      <h2 id="cookieDialogTitle">Cookie settings</h2>
+      <p>Choose whether this device may remember your email address.</p>
+      <label class="cookie-option">
+        <span><strong>Essential storage</strong><small>Required for sign-in and security.</small></span>
+        <input type="checkbox" checked disabled>
+      </label>
+      <label class="cookie-option">
+        <span><strong>Optional storage</strong><small>Remembers your email address.</small></span>
+        <input id="optionalStorage" type="checkbox">
+      </label>
+      <div class="cookie-actions">
+        <button class="cookie-primary" id="saveCookieSettings" type="button">Save settings</button>
+        <button class="cookie-secondary" id="closeCookieSettings" type="button">Cancel</button>
+      </div>
+    </section>
   </div>
-  <script>
-    (function () {
-      const allowedViews = new Set([
-        'view-vehicle',
-        'view-driver-kra',
-        'view-company-vehicles',
-        'view-trip-tickets',
-        'view-lto-renewals',
-        'view-vehicle-insurance',
-        'view-lessees'
-      ]);
-      const isGitHubPages = window.location.hostname.endsWith('github.io');
-      const dashboardPath = isGitHubPages
-        ? 'https://e-notarte.github.io/rii-admin-forms/admin-dashboard.html'
-        : document.body.dataset.dashboardPath;
-      const backToAdminLink = document.getElementById('backToAdminLink');
-      if (backToAdminLink && isGitHubPages) {
-        backToAdminLink.href = dashboardPath;
-      }
-      const dashboard = document.getElementById('fleetDashboard');
-      const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
 
-      function showView(viewId, updateAddress) {
-        const selectedView = allowedViews.has(viewId) ? viewId : 'view-vehicle';
-        const dashboardUrl = new URL(dashboardPath, window.location.href);
-        dashboardUrl.searchParams.set('view', selectedView);
-        dashboardUrl.searchParams.set('fleetPortal', '1');
-        dashboard.src = dashboardUrl.href;
-
-        buttons.forEach(button => {
-          if (button.dataset.view === selectedView) {
-            button.setAttribute('aria-current', 'page');
-          } else {
-            button.removeAttribute('aria-current');
-          }
-        });
-
-        if (updateAddress) {
-          const pageUrl = new URL(window.location.href);
-          pageUrl.search = '';
-          pageUrl.searchParams.set('view', selectedView);
-          window.history.replaceState(null, '', pageUrl);
-        }
-      }
-
-      buttons.forEach(button => {
-        button.addEventListener('click', () => showView(button.dataset.view, true));
-      });
-
-      showView(new URLSearchParams(window.location.search).get('view'), false);
-    })();
-  </script>
-  <script type="module" src="./src/fleet-cloud.js"></script>
+  <script type="module" src="./src/fleet-login.js"></script>
 </body>
 </html>
