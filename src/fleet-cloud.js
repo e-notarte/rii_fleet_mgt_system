@@ -29,6 +29,10 @@ const FLEET_CACHE_KEYS = [
 let cloudVersion = 0;
 let writesBlocked = false;
 let currentUser = null;
+let saveTimer = null;
+let saveInFlight = false;
+let saveQueued = false;
+let lastSavedFingerprint = '';
 
 const statusElement = document.getElementById('fleetCloudStatus');
 const exportButton = document.getElementById('fleetExportBackup');
@@ -61,14 +65,21 @@ function applyFleetState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) {
     throw new Error('The Fleet backup is invalid.');
   }
+  let changed = false;
   FLEET_CACHE_KEYS.forEach((key) => {
     if (typeof state[key] === 'string') {
-      localStorage.setItem(key, state[key]);
+      if (localStorage.getItem(key) !== state[key]) {
+        localStorage.setItem(key, state[key]);
+        changed = true;
+      }
     } else if (Object.prototype.hasOwnProperty.call(state, key)) {
       throw new Error(`The Fleet backup has an invalid value for ${key}.`);
     }
   });
-  window.dispatchEvent(new Event('fleet-state-applied'));
+  lastSavedFingerprint = JSON.stringify(collectFleetState());
+  if (changed) {
+    window.dispatchEvent(new Event('fleet-state-applied'));
+  }
 }
 
 function readBaseline() {
@@ -97,57 +108,109 @@ async function fetchWorkspace() {
   return data;
 }
 
-async function saveWorkspace() {
+async function saveWorkspace({ force = false } = {}) {
   if (!currentUser || writesBlocked) return;
-  const state = collectFleetState();
-  const updatedAt = new Date().toISOString();
-
-  if (cloudVersion === 0) {
-    const { data, error } = await supabase
-      .from(TABLE_NAME)
-      .insert({
-        id: WORKSPACE_ID,
-        state,
-        version: 1,
-        updated_at: updatedAt,
-        updated_by: currentUser.id,
-      })
-      .select('version')
-      .single();
-    if (error) throw new Error(error.message);
-    cloudVersion = Number(data.version);
-  } else {
-    const { data, error } = await supabase
-      .from(TABLE_NAME)
-      .update({
-        state,
-        version: cloudVersion + 1,
-        updated_at: updatedAt,
-        updated_by: currentUser.id,
-      })
-      .eq('id', WORKSPACE_ID)
-      .eq('version', cloudVersion)
-      .select('version')
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) throw new Error('The Fleet workspace changed in another session.');
-    cloudVersion = Number(data.version);
+  if (saveInFlight) {
+    saveQueued = true;
+    return;
   }
 
-  saveBaseline(state, cloudVersion);
-  localStorage.removeItem(PENDING_KEY);
-  setStatus('Fleet shared workspace is synchronized');
+  const state = collectFleetState();
+  const fingerprint = JSON.stringify(state);
+  if (!force && cloudVersion > 0 && fingerprint === lastSavedFingerprint) {
+    localStorage.removeItem(PENDING_KEY);
+    return;
+  }
+
+  saveInFlight = true;
+  const updatedAt = new Date().toISOString();
+  try {
+    if (cloudVersion === 0) {
+      const { data, error } = await supabase
+        .from(TABLE_NAME)
+        .insert({
+          id: WORKSPACE_ID,
+          state,
+          version: 1,
+          updated_at: updatedAt,
+          updated_by: currentUser.id,
+        })
+        .select('version')
+        .single();
+      if (error) throw new Error(error.message);
+      cloudVersion = Number(data.version);
+    } else {
+      const { data, error } = await supabase
+        .from(TABLE_NAME)
+        .update({
+          state,
+          version: cloudVersion + 1,
+          updated_at: updatedAt,
+          updated_by: currentUser.id,
+        })
+        .eq('id', WORKSPACE_ID)
+        .eq('version', cloudVersion)
+        .select('version')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('The Fleet workspace changed in another session.');
+      cloudVersion = Number(data.version);
+    }
+
+    lastSavedFingerprint = fingerprint;
+    saveBaseline(state, cloudVersion);
+    localStorage.removeItem(PENDING_KEY);
+    setStatus('Fleet shared workspace is synchronized');
+  } finally {
+    saveInFlight = false;
+    if (saveQueued) {
+      saveQueued = false;
+      scheduleWorkspaceSave(250);
+    }
+  }
+}
+
+function scheduleWorkspaceSave(delayMs = 600) {
+  if (writesBlocked) return;
+  localStorage.setItem(PENDING_KEY, 'true');
+  if (saveTimer !== null) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveWorkspace().catch((error) => {
+      setStatus(`Fleet sync failed: ${error.message}`);
+    });
+  }, delayMs);
 }
 
 async function initialize() {
   setStatus('Verifying Fleet access...');
   const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session) {
+  if (error || !data.session || !data.session.user) {
     setStatus('Fleet authentication required');
     window.location.replace('./index.html');
     return;
   }
-  const { data: userData, error: userError } = await supabase.auth.getUser();
+
+  const sessionUser = data.session.user;
+  if (!isApprovedEmail(sessionUser.email)) {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
+    setStatus('Fleet access denied');
+    window.location.replace('./index.html');
+    return;
+  }
+
+  // Verify user session and fetch profile in parallel instead of sequentially
+  const [userResult, profileResult] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase
+      .from('profiles')
+      .select('role, full_name, approval_status')
+      .eq('id', sessionUser.id)
+      .single(),
+  ]);
+
+  const { data: userData, error: userError } = userResult;
   if (userError || !userData.user) {
     setStatus('Unable to verify Fleet session');
     return;
@@ -160,11 +223,7 @@ async function initialize() {
     return;
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, full_name, approval_status')
-    .eq('id', userData.user.id)
-    .single();
+  const { data: profile, error: profileError } = profileResult;
   if (profileError || !profile) {
     setStatus('Your account profile is not ready. Contact an administrator.');
     window.location.replace('./index.html');
@@ -264,13 +323,8 @@ async function initialize() {
     });
 }
 
-window.addEventListener('fleet-data-changed', async () => {
-  try {
-    localStorage.setItem(PENDING_KEY, 'true');
-    await saveWorkspace();
-  } catch (error) {
-    setStatus(`Fleet sync failed: ${error.message}`);
-  }
+window.addEventListener('fleet-data-changed', () => {
+  scheduleWorkspaceSave(600);
 });
 
 document.getElementById('fleetSignOut')?.addEventListener('click', async (event) => {
@@ -317,7 +371,7 @@ importFile?.addEventListener('change', async () => {
     applyFleetState(payload.state);
     localStorage.setItem(PENDING_KEY, 'true');
     setStatus('Fleet backup imported; changes pending sync');
-    await saveWorkspace();
+    await saveWorkspace({ force: true });
   } catch (error) {
     setStatus(`Fleet backup import failed: ${error.message}`);
   } finally {
@@ -326,10 +380,12 @@ importFile?.addEventListener('change', async () => {
 });
 
 window.addEventListener('online', () => {
-  saveWorkspace().catch((error) => setStatus(`Fleet retry failed: ${error.message}`));
+  if (localStorage.getItem(PENDING_KEY) === 'true' || saveTimer !== null || saveQueued) {
+    saveWorkspace({ force: true }).catch((error) => setStatus(`Fleet retry failed: ${error.message}`));
+  }
 });
 window.addEventListener('beforeunload', () => {
-  if (!writesBlocked && Object.keys(collectFleetState()).length > 0) {
+  if (!writesBlocked && (saveTimer !== null || saveInFlight || saveQueued)) {
     localStorage.setItem(PENDING_KEY, 'true');
   }
 });
