@@ -719,7 +719,7 @@
           const targetView = dashboardDocument.getElementById(viewId);
           if (!targetView) return 'missing';
 
-          if (typeof dashboardWindow.switchView === 'function') {
+          if (!targetView.classList.contains('active') && typeof dashboardWindow.switchView === 'function') {
             dashboardWindow.switchView(viewId);
           }
 
