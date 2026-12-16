@@ -319,6 +319,7 @@
       let dashboardStarted = false;
       let dashboardLoading = false;
       let canControlFrame = false;
+      let tripTicketObserver = null;
 
       function setFrameReady(isReady) {
         dashboard.classList.toggle('is-ready', isReady);
@@ -356,6 +357,33 @@
           '@media (max-width: 760px) { #view-vehicle-insurance .fleet-sched-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-vehicle-insurance .fleet-sched-table { min-width: 800px !important; table-layout: auto !important; } }',
         ].join('\n');
         dashboardDocument.head.appendChild(portalStyle);
+      }
+
+      function getVehiclePlate(vehicle) {
+        const plateMatches = String(vehicle || '').match(/\b[A-Z]{2,3}[- ]?\d{3,5}\b|\b\d{3}[A-Z]{3}\b/gi);
+        return plateMatches ? plateMatches[plateMatches.length - 1].toUpperCase() : '—';
+      }
+
+      function formatTripTicketVehicleColumn(dashboardDocument) {
+        const tableBody = dashboardDocument.getElementById('tripTicketTableBody');
+        if (!tableBody) {
+          console.warn('Fleet trip-ticket vehicle column was not found.');
+          return null;
+        }
+
+        const renderPlateNumbers = () => {
+          Array.from(tableBody.rows).forEach(row => {
+            const vehicleCell = row.cells[2];
+            if (!vehicleCell) return;
+            const plateNumber = getVehiclePlate(vehicleCell.textContent);
+            if (vehicleCell.textContent.trim() !== plateNumber) vehicleCell.textContent = plateNumber;
+          });
+        };
+        renderPlateNumbers();
+
+        const observer = new MutationObserver(renderPlateNumbers);
+        observer.observe(tableBody, { childList: true, subtree: true, characterData: true });
+        return observer;
       }
 
       function activateInFrame(viewId) {
@@ -396,6 +424,8 @@
             return;
           }
           applyPortalStyle(dashboardDocument);
+          if (tripTicketObserver) tripTicketObserver.disconnect();
+          tripTicketObserver = formatTripTicketVehicleColumn(dashboardDocument);
           canControlFrame = true;
           activateInFrame(activeView);
         } catch (error) {
@@ -414,6 +444,10 @@
         dashboardStarted = true;
         dashboardLoading = true;
         canControlFrame = false;
+        if (tripTicketObserver) {
+          tripTicketObserver.disconnect();
+          tripTicketObserver = null;
+        }
         loadedFrameView = selectedView;
         setFrameReady(false);
         const dashboardUrl = new URL(dashboardPath, window.location.href);
