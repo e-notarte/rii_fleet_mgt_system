@@ -683,8 +683,30 @@
           return null;
         }
 
-        const render = () => renderTripTicketTable(dashboardDocument);
-        render();
+        const observeOptions = { childList: true };
+        let observer = null;
+        let pendingFrame = 0;
+
+        const runRender = () => {
+          pendingFrame = 0;
+          if (observer) observer.disconnect();
+          try {
+            renderTripTicketTable(dashboardDocument);
+          } finally {
+            if (observer && tableBody.isConnected) {
+              observer.observe(tableBody, observeOptions);
+            }
+          }
+        };
+
+        const scheduleRender = () => {
+          if (pendingFrame) return;
+          pendingFrame = window.requestAnimationFrame(runRender);
+        };
+
+        observer = new MutationObserver(scheduleRender);
+        runRender();
+
         if (!dashboardDocument.documentElement.dataset.fleetPortalListenersBound) {
           dashboardDocument.documentElement.dataset.fleetPortalListenersBound = 'true';
           dashboardDocument.addEventListener('change', event => {
@@ -697,31 +719,36 @@
             const kraSaveBtn = event.target.closest?.('button[onclick*="saveKra2Incident"], button[onclick*="saveKra3Feedback"], button[onclick*="saveLtoRecord"], button[onclick*="deleteKra2Incident"], button[onclick*="deleteKra3Feedback"]');
             if (kraSaveBtn) {
               setTimeout(() => window.dispatchEvent(new Event('fleet-data-changed')), 300);
+              return;
+            }
+            const statusButton = event.target.closest?.('button[data-fleet-dtt-status-toggle]');
+            if (!statusButton || statusButton.disabled) return;
+            const rowKey = statusButton.dataset.fleetDttRecordKey;
+            if (!rowKey) return;
+
+            try {
+              const statuses = readTripTicketStatuses();
+              statuses[rowKey] = statuses[rowKey] === 'on-time' ? 'overdue' : 'on-time';
+              localStorage.setItem(tripTicketStatusKey, JSON.stringify(statuses));
+              renderTripTicketTable(dashboardDocument);
+              window.dispatchEvent(new Event('fleet-data-changed'));
+            } catch (error) {
+              console.error('Unable to save the trip-ticket submission status.', error);
+              const statusElement = document.getElementById('fleetCloudStatus');
+              if (statusElement) statusElement.textContent = `Unable to save DTT status: ${error.message}`;
             }
           });
         }
-        dashboardDocument.addEventListener('click', event => {
-          const statusButton = event.target.closest?.('button[data-fleet-dtt-status-toggle]');
-          if (!statusButton || statusButton.disabled) return;
-          const rowKey = statusButton.dataset.fleetDttRecordKey;
-          if (!rowKey) return;
 
-          try {
-            const statuses = readTripTicketStatuses();
-            statuses[rowKey] = statuses[rowKey] === 'on-time' ? 'overdue' : 'on-time';
-            localStorage.setItem(tripTicketStatusKey, JSON.stringify(statuses));
-            render();
-            window.dispatchEvent(new Event('fleet-data-changed'));
-          } catch (error) {
-            console.error('Unable to save the trip-ticket submission status.', error);
-            const statusElement = document.getElementById('fleetCloudStatus');
-            if (statusElement) statusElement.textContent = `Unable to save DTT status: ${error.message}`;
+        return {
+          disconnect() {
+            if (pendingFrame) {
+              window.cancelAnimationFrame(pendingFrame);
+              pendingFrame = 0;
+            }
+            if (observer) observer.disconnect();
           }
-        });
-
-        const observer = new MutationObserver(render);
-        observer.observe(tableBody, { childList: true, subtree: true, characterData: true });
-        return observer;
+        };
       }
 
       function escapePrintHtml(value) {
@@ -1041,8 +1068,10 @@
         try {
           const dashboardDocument = dashboard.contentDocument;
           const dashboardWindow = dashboard.contentWindow;
-          if (dashboardDocument) renderTripTicketTable(dashboardDocument);
-          if (dashboardWindow && typeof dashboardWindow.renderDriverKpiBoard === 'function') {
+          if (dashboardDocument && activeView === 'view-trip-tickets') {
+            renderTripTicketTable(dashboardDocument);
+          }
+          if (dashboardWindow && activeView === 'view-driver-kra' && typeof dashboardWindow.renderDriverKpiBoard === 'function') {
             dashboardWindow.renderDriverKpiBoard();
           }
         } catch (error) {
