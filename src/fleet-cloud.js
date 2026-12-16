@@ -15,6 +15,7 @@ const FLEET_CACHE_KEYS = [
   'rii_custom_company_vehicles',
   'rii_driver_trip_tickets',
   'rii_driver_trip_tickets_deleted',
+  'fleet_trip_ticket_submission_status_v1',
   'rii_lto_or_renewals_cache_v1',
   'rii_lto_or_renewals_deleted_v1',
   'rii_vehicle_insurance_cache_v1',
@@ -64,6 +65,7 @@ function applyFleetState(state) {
       throw new Error(`The Fleet backup has an invalid value for ${key}.`);
     }
   });
+  window.dispatchEvent(new Event('fleet-state-applied'));
 }
 
 function readBaseline() {
@@ -222,6 +224,7 @@ async function initialize() {
     setStatus(`Fleet cloud unavailable: ${error.message}`);
   }
 
+  window.dispatchEvent(new Event('fleet-workspace-ready'));
   supabase.channel('fleet-management-shared')
     .on('postgres_changes', {
       event: '*',
@@ -257,6 +260,15 @@ async function initialize() {
       }
     });
 }
+
+window.addEventListener('fleet-data-changed', async () => {
+  try {
+    localStorage.setItem(PENDING_KEY, 'true');
+    await saveWorkspace();
+  } catch (error) {
+    setStatus(`Fleet sync failed: ${error.message}`);
+  }
+});
 
 document.getElementById('fleetSignOut')?.addEventListener('click', async (event) => {
   const button = event.currentTarget;
