@@ -724,6 +724,319 @@
         return observer;
       }
 
+      function escapePrintHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatKpiMonthLabel(monthValue) {
+        const match = String(monthValue || '').match(/^(\d{4})-(\d{2})$/);
+        if (!match) return monthValue || 'Current Period';
+        const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+        return Number.isNaN(date.getTime())
+          ? monthValue
+          : date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      }
+
+      function getStatusBadgeStyle(statusText) {
+        const normalized = String(statusText || '').trim().toLowerCase();
+        if (normalized === 'completed' || normalized === 'on-time' || normalized === 'compliant') {
+          return 'background:#dcfce7;color:#15803d;border:1px solid #86efac;';
+        }
+        if (normalized === 'late' || normalized === 'warning') {
+          return 'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;';
+        }
+        if (normalized === 'incomplete' || normalized === 'pending' || normalized === 'non-compliant') {
+          return 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;';
+        }
+        return 'background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;';
+      }
+
+      function cloneKpiSectionForPrint(sourceEl, doc) {
+        if (!sourceEl) return '';
+        const clone = sourceEl.cloneNode(true);
+        clone.querySelectorAll('script, style, iframe').forEach(el => el.remove());
+
+        // Expand any scrollable wrappers so every row prints
+        clone.querySelectorAll('.kra-detail-wrap').forEach(wrap => {
+          wrap.style.maxHeight = 'none';
+          wrap.style.overflow = 'visible';
+        });
+
+        // Replace interactive <select> dropdowns with static print badges
+        const sourceSelects = Array.from(sourceEl.querySelectorAll('select'));
+        const cloneSelects = Array.from(clone.querySelectorAll('select'));
+        cloneSelects.forEach((selectEl, index) => {
+          const liveSelect = sourceSelects[index] || selectEl;
+          const selectedText = liveSelect.options?.[liveSelect.selectedIndex]?.textContent?.trim()
+            || liveSelect.value
+            || '—';
+          const badge = doc.createElement('span');
+          badge.textContent = selectedText;
+          badge.style.cssText = `display:inline-block;padding:2px 7px;border-radius:4px;font-size:8.5px;font-weight:700;white-space:nowrap;${getStatusBadgeStyle(selectedText)}`;
+          selectEl.replaceWith(badge);
+        });
+
+        // Strip Action columns from tables
+        clone.querySelectorAll('table').forEach(table => {
+          const headerRow = table.tHead?.rows[0];
+          if (!headerRow) return;
+          const actionIndexes = Array.from(headerRow.cells)
+            .map((cell, idx) => ({ idx, label: cell.textContent.trim().toLowerCase() }))
+            .filter(item => item.label === 'action' || item.label === 'actions')
+            .map(item => item.idx)
+            .reverse();
+
+          if (actionIndexes.length === 0) return;
+          const newColCount = Math.max(1, headerRow.cells.length - actionIndexes.length);
+          actionIndexes.forEach(idx => headerRow.cells[idx]?.remove());
+          Array.from(table.tBodies).forEach(tbody => {
+            Array.from(tbody.rows).forEach(row => {
+              if (row.cells.length === 1 && row.cells[0].colSpan > 1) {
+                row.cells[0].colSpan = newColCount;
+                return;
+              }
+              actionIndexes.forEach(idx => row.cells[idx]?.remove());
+            });
+          });
+        });
+
+        // Remove buttons and inline event handlers
+        clone.querySelectorAll('button').forEach(btn => btn.remove());
+        clone.querySelectorAll('*').forEach(el => {
+          Array.from(el.attributes).forEach(attr => {
+            if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
+          });
+        });
+
+        return clone.innerHTML;
+      }
+
+      function printDriverKpiReport(dashboardDocument) {
+        const kpiSection = dashboardDocument?.getElementById('vehicleKpiSection');
+        if (!kpiSection) {
+          window.alert('Driver KRA & KPI data is still loading. Please try again in a moment.');
+          return;
+        }
+
+        const activeTab = dashboardDocument.querySelector('#kpiDriverTabs .driver-tab.active');
+        const driverScope = (activeTab?.textContent || 'Fleet KPI Summary').replace(/\s+/g, ' ').trim();
+        const monthPicker = dashboardDocument.getElementById('kpiMonthPicker');
+        const monthLabel = formatKpiMonthLabel(monthPicker?.value);
+        const generatedAt = new Date().toLocaleString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit'
+        });
+
+        const cardsHtml = cloneKpiSectionForPrint(dashboardDocument.getElementById('kpiMetricCards'), dashboardDocument);
+        const detailSections = [
+          {
+            id: 'ltoVerificationSummary',
+            title: 'KRA 1: Monthly Traffic Violations (LTO Portal / Notice Letter)',
+            subtitle: 'Target: 0 traffic violations monthly. Verified via LTO portal or notice letter.'
+          },
+          {
+            id: 'kra2IncidentsSummary',
+            title: 'KRA 2: Safe Trip Completion & Preventable Incidents',
+            subtitle: 'Target: 0 preventable incidents across assigned trips.'
+          },
+          {
+            id: 'kra3FeedbackSummary',
+            title: 'KPI 3: Passenger Feedback & Vehicle Cleanliness',
+            subtitle: 'Target: >90% positive passenger feedback on vehicle cleanliness.'
+          },
+          {
+            id: 'kra4TripCompletionSummary',
+            title: "KPI 4: Driver's Trip Ticket Completion (Completed vs. Incomplete)",
+            subtitle: "Consolidated from Driver's Trip Ticket Registry for the selected evaluation month."
+          },
+          {
+            id: 'kra5SubmissionStatusSummary',
+            title: "KPI 5: Driver's Trip Ticket Submission Status",
+            subtitle: 'Tracks On-Time, Late, and Pending trip ticket submissions.'
+          }
+        ].map(section => {
+          const el = dashboardDocument.getElementById(section.id);
+          const contentHtml = cloneKpiSectionForPrint(el, dashboardDocument);
+          if (!contentHtml.trim()) return '';
+          return `
+            <section class="report-section">
+              <div class="section-head">
+                <h2>${escapePrintHtml(section.title)}</h2>
+                <p>${escapePrintHtml(section.subtitle)}</p>
+              </div>
+              <div class="section-body">${contentHtml}</div>
+            </section>`;
+        }).join('');
+
+        const logoUrl = new URL('./RII_Logo.png', window.location.href).href;
+        const safeScope = escapePrintHtml(driverScope);
+        const safeMonth = escapePrintHtml(monthLabel);
+        const reportHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Driver KRA &amp; KPI Evaluation Report - ${safeScope} (${safeMonth})</title>
+  <style>
+    @page { size: landscape; margin: 10mm 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 16px; background: #fff; font-size: 10px; line-height: 1.4; }
+    .no-print { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+    .no-print-actions { display: flex; gap: 8px; }
+    .no-print button { padding: 8px 16px; border: 0; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; color: #fff; }
+    .btn-print-now { background: #d97706; }
+    .btn-print-close { background: #64748b; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 3px solid #1E355F; padding-bottom: 10px; margin-bottom: 14px; }
+    .hdr-left { display: flex; align-items: center; gap: 12px; }
+    .hdr-left img { height: 42px; width: auto; object-fit: contain; }
+    .hdr-title { margin: 0; font-size: 17px; color: #1E355F; font-weight: 800; }
+    .hdr-sub { margin: 2px 0 0; font-size: 10.5px; color: #475569; }
+    .hdr-right { text-align: right; }
+    .badge { display: inline-block; background: #F2A900; color: #1E355F; font-weight: 800; font-size: 10px; padding: 4px 10px; border-radius: 4px; letter-spacing: 0.4px; }
+    .hdr-meta { font-size: 10px; color: #334155; margin-top: 4px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; page-break-inside: avoid; }
+    .kpi-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; background: #f8fafc; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+    .kpi-card.highlight { background: #1E355F; color: #fff; border-color: #1E355F; }
+    .kpi-label { font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+    .kpi-card.highlight .kpi-label { color: #cbd5e1; }
+    .kpi-value { font-size: 17px; font-weight: 800; color: #1E355F; line-height: 1.15; margin-top: 2px; }
+    .kpi-card.highlight .kpi-value { color: #F2A900; font-size: 20px; }
+    .kpi-subtext { font-size: 8.5px; color: #475569; margin-top: 2px; }
+    .kpi-card.highlight .kpi-subtext { color: #e2e8f0; }
+    .kra-badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 700; }
+    .kra-badge.success { background: #dcfce7; color: #15803d; }
+    .kra-badge.warning { background: #fef3c7; color: #b45309; }
+    .kra-badge.danger { background: #fee2e2; color: #b91c1c; }
+    .kpi-bar { height: 4px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+    .kpi-bar-fill { height: 100%; border-radius: 999px; }
+    .kpi-bar-fill.green { background: #10b981; }
+    .kpi-bar-fill.amber { background: #f59e0b; }
+    .kpi-bar-fill.red { background: #ef4444; }
+    .report-section { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .section-head { margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; break-after: avoid; page-break-after: avoid; }
+    .section-head h2 { margin: 0; font-size: 11.5px; color: #1E355F; font-weight: 800; }
+    .section-head p { margin: 2px 0 0; font-size: 9px; color: #64748b; }
+    .kra-summary-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .kra-driver-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 9px; color: #334155; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.2px; }
+    thead th { background: #1E355F !important; color: #fff !important; padding: 5px 7px; text-align: left; font-size: 8.5px; text-transform: uppercase; border: 1px solid #1E355F !important; }
+    tbody td { border: 1px solid #cbd5e1; padding: 5px 7px; vertical-align: middle; color: #1e293b; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    .sigs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 48px; margin-top: 24px; page-break-inside: avoid; }
+    .sig-lbl { font-size: 9.5px; color: #64748b; margin-bottom: 26px; }
+    .sig-line { border-top: 1px solid #0f172a; padding-top: 5px; font-size: 10.5px; font-weight: 800; text-align: center; color: #0f172a; }
+    .sig-title { font-size: 9.5px; color: #475569; text-align: center; margin-top: 2px; }
+    @media print {
+      .no-print { display: none !important; }
+      body { padding: 0; }
+      thead { display: table-header-group; }
+      tr { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <div style="font-size:12.5px;font-weight:700;color:#1E355F;">KPI Report Preview &mdash; ${safeScope} (${safeMonth})</div>
+    <div class="no-print-actions">
+      <button type="button" class="btn-print-now" onclick="window.print()">Save as PDF / Print</button>
+      <button type="button" class="btn-print-close" onclick="window.close()">Close</button>
+    </div>
+  </div>
+  <div class="hdr">
+    <div class="hdr-left">
+      <img src="${logoUrl}" alt="R-II Builders Logo" onerror="this.style.display='none'">
+      <div>
+        <h1 class="hdr-title">R-II BUILDERS, INC.</h1>
+        <p class="hdr-sub">Administrative Services &mdash; Fleet Management Division</p>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <div class="badge">DRIVER KRA &amp; KPI EVALUATION REPORT</div>
+      <div class="hdr-meta"><strong>Scope:</strong> ${safeScope} &nbsp;|&nbsp; <strong>Evaluation Month:</strong> ${safeMonth}</div>
+      <div class="hdr-meta"><strong>Generated:</strong> ${escapePrintHtml(generatedAt)}</div>
+    </div>
+  </div>
+  <div class="kpi-grid">${cardsHtml}</div>
+  ${detailSections}
+  <div class="sigs">
+    <div>
+      <div class="sig-lbl">Prepared By:</div>
+      <div class="sig-line">EMMANUEL NOTARTE</div>
+      <div class="sig-title">Fleet Management / Admin Staff</div>
+    </div>
+    <div>
+      <div class="sig-lbl">Reviewed &amp; Verified By:</div>
+      <div class="sig-line">CLARISA P. LASAM</div>
+      <div class="sig-title">Admin Supervisor &mdash; HRAD</div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+        const printWin = window.open('', '_blank', 'width=1120,height=820');
+        if (printWin) {
+          printWin.document.open();
+          printWin.document.write(reportHtml);
+          printWin.document.close();
+          printWin.focus();
+          setTimeout(() => {
+            try { printWin.print(); } catch (_) { }
+          }, 350);
+          return;
+        }
+
+        // Popup-blocked fallback: print via a temporary hidden iframe
+        const fallbackFrame = document.createElement('iframe');
+        fallbackFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+        document.body.appendChild(fallbackFrame);
+        const frameDoc = fallbackFrame.contentDocument;
+        if (frameDoc) {
+          frameDoc.open();
+          frameDoc.write(reportHtml);
+          frameDoc.close();
+          setTimeout(() => {
+            try {
+              fallbackFrame.contentWindow?.focus();
+              fallbackFrame.contentWindow?.print();
+            } finally {
+              setTimeout(() => fallbackFrame.remove(), 1000);
+            }
+          }, 300);
+        } else {
+          fallbackFrame.remove();
+        }
+      }
+
+      function injectDriverKpiPrintButton(dashboardDocument) {
+        if (!dashboardDocument || dashboardDocument.getElementById('fleetPrintKpiBtn')) return;
+        const kpiSection = dashboardDocument.getElementById('vehicleKpiSection');
+        if (!kpiSection) return;
+        const computeButton = kpiSection.querySelector('button[onclick*="refreshDriverKpiBoard"]');
+        const controlsContainer = computeButton?.parentElement || kpiSection.querySelector('#kpiMonthPicker')?.closest('div');
+        if (!controlsContainer) return;
+
+        const printButton = dashboardDocument.createElement('button');
+        printButton.type = 'button';
+        printButton.id = 'fleetPrintKpiBtn';
+        printButton.className = 'btn-primary';
+        printButton.style.cssText = 'padding: 6px 14px; font-size: 0.82rem; background: #d97706;';
+        printButton.innerHTML = '<i class="fa-solid fa-print"></i> Print KPI';
+        printButton.addEventListener('click', () => printDriverKpiReport(dashboardDocument));
+
+        if (computeButton && computeButton.parentElement === controlsContainer) {
+          computeButton.insertAdjacentElement('afterend', printButton);
+        } else {
+          controlsContainer.appendChild(printButton);
+        }
+      }
+
       function refreshTripTicketStatuses() {
         try {
           const dashboardDocument = dashboard.contentDocument;
@@ -764,6 +1077,10 @@
             targetView.classList.add('active');
           }
 
+          if (viewId === 'view-driver-kra') {
+            injectDriverKpiPrintButton(dashboardDocument);
+          }
+
           dashboardDocument.documentElement.scrollTop = 0;
           dashboardDocument.body.scrollTop = 0;
           return 'switched';
@@ -781,6 +1098,7 @@
             return;
           }
           applyPortalStyle(dashboardDocument);
+          injectDriverKpiPrintButton(dashboardDocument);
           if (tripTicketObserver) tripTicketObserver.disconnect();
           tripTicketObserver = formatTripTicketVehicleColumn(dashboardDocument);
           canControlFrame = true;
