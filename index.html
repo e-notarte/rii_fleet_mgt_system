@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>Fleet Mgt System - R-II Builders</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Arial, sans-serif;
+      color: #172033;
+      background: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      min-height: 64px;
+      padding: 12px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      color: #fff;
+      background: #1e355f;
+      box-shadow: 0 2px 8px #0f172a24;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    header a {
+      color: #fff;
+      font-size: 0.9rem;
+      text-decoration: none;
+    }
+
+    header a:hover { text-decoration: underline; }
+
+    .portal-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .portal-actions button {
+      border: 1px solid #ffffff55;
+      border-radius: 7px;
+      background: #ffffff12;
+      color: #fff;
+      cursor: pointer;
+      font: inherit;
+      padding: 7px 10px;
+    }
+
+    .portal-actions button:hover { background: #ffffff24; }
+
+    #fleetCloudStatus {
+      max-width: 280px;
+      font-size: 0.78rem;
+      text-align: right;
+    }
+
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+    }
+
+    nav {
+      padding: 18px 12px;
+      background: #fff;
+      border-right: 1px solid #dbe3ee;
+    }
+
+    .nav-heading {
+      margin: 16px 10px 8px;
+      color: #64748b;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .nav-heading:first-child { margin-top: 0; }
+
+    nav button {
+      width: 100%;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: #334155;
+      cursor: pointer;
+      font: inherit;
+      text-align: left;
+    }
+
+    nav button:hover { background: #f1f5f9; }
+
+    nav button[aria-current="page"] {
+      background: #e8eef8;
+      color: #1e355f;
+      font-weight: 700;
+    }
+
+    main { min-width: 0; min-height: 0; }
+
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: calc(100vh - 64px);
+      border: 0;
+      background: #f8fafc;
+    }
+
+    @media (max-width: 760px) {
+      header { flex-wrap: wrap; }
+      .portal-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+      #fleetCloudStatus { max-width: none; width: 100%; text-align: left; }
+      .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(65vh, 1fr); }
+      nav { display: flex; gap: 6px; overflow-x: auto; border-right: 0; border-bottom: 1px solid #dbe3ee; }
+      .nav-heading { display: none; }
+      nav button { width: auto; flex: 0 0 auto; white-space: nowrap; }
+      iframe { min-height: 65vh; }
+    }
+  </style>
+</head>
+<body data-dashboard-path="../Admin Request Mgt/admin-forms/admin-dashboard.html">
+  <header>
+    <h1>Fleet Mgt System</h1>
+    <div class="portal-actions">
+      <span id="fleetCloudStatus" role="status">Checking shared workspace...</span>
+      <button type="button" id="fleetExportBackup">Export Backup</button>
+      <button type="button" id="fleetImportBackup">Import Backup</button>
+      <a href="../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top">Back to Admin Request Mgt</a>
+    </div>
+  </header>
+  <input type="file" id="fleetImportFile" accept=".json,application/json" hidden>
+  <div class="workspace">
+    <nav aria-label="Fleet management">
+      <div class="nav-heading">Fleet Management</div>
+      <button type="button" data-view="view-vehicle">Vehicle Dispatch Board</button>
+      <button type="button" data-view="view-driver-kra">Driver KRA &amp; KPI</button>
+      <button type="button" data-view="view-company-vehicles">List of Company Vehicles</button>
+      <button type="button" data-view="view-trip-tickets">Drivers Trip Ticket</button>
+      <button type="button" data-view="view-lto-renewals">LTO OR Renewals</button>
+      <button type="button" data-view="view-vehicle-insurance">Vehicle Insurance</button>
+      <div class="nav-heading">Shared Data</div>
+      <button type="button" data-view="view-lessees">Data Registry</button>
+    </nav>
+    <main>
+      <iframe id="fleetDashboard" title="Fleet management dashboard" referrerpolicy="same-origin"></iframe>
+    </main>
+  </div>
+  <script>
+    (function () {
+      const allowedViews = new Set([
+        'view-vehicle',
+        'view-driver-kra',
+        'view-company-vehicles',
+        'view-trip-tickets',
+        'view-lto-renewals',
+        'view-vehicle-insurance',
+        'view-lessees'
+      ]);
+      const dashboardPath = document.body.dataset.dashboardPath;
+      const dashboard = document.getElementById('fleetDashboard');
+      const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
+
+      function showView(viewId, updateAddress) {
+        const selectedView = allowedViews.has(viewId) ? viewId : 'view-vehicle';
+        const dashboardUrl = new URL(dashboardPath, window.location.href);
+        dashboardUrl.searchParams.set('view', selectedView);
+        dashboardUrl.searchParams.set('fleetPortal', '1');
+        dashboard.src = dashboardUrl.href;
+
+        buttons.forEach(button => {
+          if (button.dataset.view === selectedView) {
+            button.setAttribute('aria-current', 'page');
+          } else {
+            button.removeAttribute('aria-current');
+          }
+        });
+
+        if (updateAddress) {
+          const pageUrl = new URL(window.location.href);
+          pageUrl.search = '';
+          pageUrl.searchParams.set('view', selectedView);
+          window.history.replaceState(null, '', pageUrl);
+        }
+      }
+
+      buttons.forEach(button => {
+        button.addEventListener('click', () => showView(button.dataset.view, true));
+      });
+
+      showView(new URLSearchParams(window.location.search).get('view'), false);
+    })();
+  </script>
+  <script type="module" src="./src/fleet-cloud.js"></script>
+</body>
+</html>
