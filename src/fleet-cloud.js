@@ -136,7 +136,7 @@ async function initialize() {
   if (error || !data.session) {
     setStatus('Fleet authentication required');
     window.location.replace(window.location.hostname.endsWith('github.io')
-      ? 'https://e-notarte.github.io/rii-admin-forms/admin-forms/index.html'
+      ? 'https://e-notarte.github.io/rii-admin-forms/index.html'
       : '../Admin Request Mgt/admin-forms/index.html');
     return;
   }
@@ -149,7 +149,7 @@ async function initialize() {
     await supabase.auth.signOut();
     setStatus('Fleet access denied');
     window.location.replace(window.location.hostname.endsWith('github.io')
-      ? 'https://e-notarte.github.io/rii-admin-forms/admin-forms/index.html'
+      ? 'https://e-notarte.github.io/rii-admin-forms/index.html'
       : '../Admin Request Mgt/admin-forms/index.html');
     return;
   }
