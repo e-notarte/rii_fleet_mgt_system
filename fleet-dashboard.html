@@ -620,36 +620,44 @@
           }
 
           const selectedStatus = statuses[rowKey];
-          ['on-time', 'overdue'].forEach(status => {
-            let statusButton = buttonGroup.querySelector(`[data-fleet-dtt-status="${status}"]`);
-            if (!statusButton) {
-              statusButton = dashboardDocument.createElement('button');
-              statusButton.type = 'button';
-              statusButton.dataset.fleetDttStatus = status;
-              statusButton.dataset.fleetDttRecordKey = rowKey;
-              statusButton.textContent = status === 'on-time' ? 'On Time' : 'Overdue';
-              statusButton.setAttribute('aria-label', `Mark DTT ${rowKey} ${status === 'on-time' ? 'On Time' : 'Overdue'}`);
-              buttonGroup.appendChild(statusButton);
-            }
-            const isSelected = selectedStatus === status;
-            const color = status === 'on-time' ? '#15803d' : '#dc2626';
-            statusButton.disabled = !fleetWorkspaceReady;
-            statusButton.setAttribute('aria-pressed', String(isSelected));
-            statusButton.title = status === 'on-time' ? 'Mark this DTT as On Time' : 'Mark this DTT as Overdue';
-            statusButton.style.cssText = [
-              'min-width:0',
-              'min-height:0',
-              'padding:4px 7px',
-              'border-radius:999px',
-              `border:1px solid ${isSelected ? color : '#cbd5e1'}`,
-              `background:${isSelected ? (status === 'on-time' ? '#dcfce7' : '#fee2e2') : '#fff'}`,
-              `color:${isSelected ? color : '#475569'}`,
-              'font:600 0.68rem Poppins, Arial, sans-serif',
-              'white-space:nowrap',
-              `cursor:${fleetWorkspaceReady ? 'pointer' : 'not-allowed'}`,
-              `opacity:${fleetWorkspaceReady ? '1' : '0.55'}`
-            ].join(';');
-          });
+          let statusButton = buttonGroup.querySelector('[data-fleet-dtt-status-toggle]');
+          if (!statusButton) {
+            statusButton = dashboardDocument.createElement('button');
+            statusButton.type = 'button';
+            statusButton.dataset.fleetDttStatusToggle = 'true';
+            statusButton.dataset.fleetDttRecordKey = rowKey;
+            buttonGroup.appendChild(statusButton);
+          }
+          const isOnTime = selectedStatus === 'on-time';
+          const isOverdue = selectedStatus === 'overdue';
+          const color = isOnTime ? '#15803d' : isOverdue ? '#dc2626' : '#475569';
+          statusButton.textContent = isOnTime ? 'On Time' : isOverdue ? 'Overdue' : 'Set Status';
+          statusButton.disabled = !fleetWorkspaceReady;
+          statusButton.setAttribute('aria-pressed', String(isOnTime || isOverdue));
+          statusButton.setAttribute(
+            'aria-label',
+            selectedStatus
+              ? `DTT status: ${isOnTime ? 'On Time' : 'Overdue'}. Click to switch status.`
+              : 'Set DTT status to On Time. Click again to switch to Overdue.'
+          );
+          statusButton.title = isOnTime
+            ? 'Click to mark this DTT as Overdue'
+            : isOverdue
+              ? 'Click to mark this DTT as On Time'
+              : 'Click to mark this DTT as On Time; click again to switch to Overdue';
+          statusButton.style.cssText = [
+            'min-width:0',
+            'min-height:0',
+            'padding:4px 7px',
+            'border-radius:999px',
+            `border:1px solid ${selectedStatus ? color : '#cbd5e1'}`,
+            `background:${isOnTime ? '#dcfce7' : isOverdue ? '#fee2e2' : '#fff'}`,
+            `color:${selectedStatus ? color : '#475569'}`,
+            'font:600 0.68rem Poppins, Arial, sans-serif',
+            'white-space:nowrap',
+            `cursor:${fleetWorkspaceReady ? 'pointer' : 'not-allowed'}`,
+            `opacity:${fleetWorkspaceReady ? '1' : '0.55'}`
+          ].join(';');
         });
       }
 
@@ -663,15 +671,14 @@
         const render = () => renderTripTicketTable(dashboardDocument);
         render();
         dashboardDocument.addEventListener('click', event => {
-          const statusButton = event.target.closest?.('button[data-fleet-dtt-status]');
+          const statusButton = event.target.closest?.('button[data-fleet-dtt-status-toggle]');
           if (!statusButton || statusButton.disabled) return;
           const rowKey = statusButton.dataset.fleetDttRecordKey;
-          const status = statusButton.dataset.fleetDttStatus;
-          if (!rowKey || !['on-time', 'overdue'].includes(status)) return;
+          if (!rowKey) return;
 
           try {
             const statuses = readTripTicketStatuses();
-            statuses[rowKey] = status;
+            statuses[rowKey] = statuses[rowKey] === 'on-time' ? 'overdue' : 'on-time';
             localStorage.setItem(tripTicketStatusKey, JSON.stringify(statuses));
             render();
             window.dispatchEvent(new Event('fleet-data-changed'));
