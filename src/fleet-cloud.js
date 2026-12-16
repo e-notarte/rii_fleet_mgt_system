@@ -1,0 +1,262 @@
+import { supabase } from './fleet-supabase-client.js';
+
+const TABLE_NAME = 'fleet_management_state';
+const WORKSPACE_ID = 'shared';
+const PENDING_KEY = 'fleet_cloud_sync_pending_v1';
+const BASELINE_KEY = 'fleet_cloud_baseline_v1';
+const APPROVED_DOMAINS = new Set([
+  'riibuilders.com',
+  'riibuilders.com.ph',
+  'rmrriibuilders.com',
+  'rmrriibuilders.com.ph',
+]);
+const FLEET_CACHE_KEYS = [
+  'vehicle_dispatch_overrides',
+  'rii_custom_company_vehicles',
+  'rii_driver_trip_tickets',
+  'rii_driver_trip_tickets_deleted',
+  'rii_lto_or_renewals_cache_v1',
+  'rii_lto_or_renewals_deleted_v1',
+  'rii_vehicle_insurance_cache_v1',
+  'rii_vehicle_insurance_deleted_v1',
+  'fleet_monthly_kpi',
+];
+
+let cloudVersion = 0;
+let writesBlocked = false;
+let currentUser = null;
+
+const statusElement = document.getElementById('fleetCloudStatus');
+const exportButton = document.getElementById('fleetExportBackup');
+const importButton = document.getElementById('fleetImportBackup');
+const importFile = document.getElementById('fleetImportFile');
+
+function setStatus(message) {
+  if (statusElement) statusElement.textContent = message;
+}
+
+function isApprovedEmail(email) {
+  const domain = String(email || '').toLowerCase().split('@').pop();
+  return APPROVED_DOMAINS.has(domain);
+}
+
+function collectFleetState() {
+  const state = {};
+  FLEET_CACHE_KEYS.forEach((key) => {
+    const serialized = localStorage.getItem(key);
+    if (serialized !== null) state[key] = serialized;
+  });
+  return state;
+}
+
+function applyFleetState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) {
+    throw new Error('The Fleet backup is invalid.');
+  }
+  FLEET_CACHE_KEYS.forEach((key) => {
+    if (typeof state[key] === 'string') {
+      localStorage.setItem(key, state[key]);
+    } else if (Object.prototype.hasOwnProperty.call(state, key)) {
+      throw new Error(`The Fleet backup has an invalid value for ${key}.`);
+    }
+  });
+}
+
+function readBaseline() {
+  const serialized = localStorage.getItem(BASELINE_KEY);
+  if (!serialized) return null;
+  try {
+    const baseline = JSON.parse(serialized);
+    if (!Number.isInteger(baseline.version) || baseline.version < 1 || !baseline.state) return null;
+    return baseline;
+  } catch {
+    return null;
+  }
+}
+
+function saveBaseline(state, version) {
+  localStorage.setItem(BASELINE_KEY, JSON.stringify({ version, state }));
+}
+
+async function fetchWorkspace() {
+  const { data, error } = await supabase
+    .from(TABLE_NAME)
+    .select('id, state, version')
+    .eq('id', WORKSPACE_ID)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+async function saveWorkspace() {
+  if (!currentUser || writesBlocked) return;
+  const state = collectFleetState();
+  const updatedAt = new Date().toISOString();
+
+  if (cloudVersion === 0) {
+    const { data, error } = await supabase
+      .from(TABLE_NAME)
+      .insert({
+        id: WORKSPACE_ID,
+        state,
+        version: 1,
+        updated_at: updatedAt,
+        updated_by: currentUser.id,
+      })
+      .select('version')
+      .single();
+    if (error) throw new Error(error.message);
+    cloudVersion = Number(data.version);
+  } else {
+    const { data, error } = await supabase
+      .from(TABLE_NAME)
+      .update({
+        state,
+        version: cloudVersion + 1,
+        updated_at: updatedAt,
+        updated_by: currentUser.id,
+      })
+      .eq('id', WORKSPACE_ID)
+      .eq('version', cloudVersion)
+      .select('version')
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('The Fleet workspace changed in another session.');
+    cloudVersion = Number(data.version);
+  }
+
+  saveBaseline(state, cloudVersion);
+  localStorage.removeItem(PENDING_KEY);
+  setStatus('Fleet shared workspace is synchronized');
+}
+
+async function initialize() {
+  setStatus('Verifying Fleet access...');
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session) {
+    setStatus('Fleet authentication required');
+    window.location.replace(window.location.hostname.endsWith('github.io')
+      ? 'https://e-notarte.github.io/rii-admin-forms/admin-forms/index.html'
+      : '../Admin Request Mgt/admin-forms/index.html');
+    return;
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) {
+    setStatus('Unable to verify Fleet session');
+    return;
+  }
+  if (!isApprovedEmail(userData.user.email)) {
+    await supabase.auth.signOut();
+    setStatus('Fleet access denied');
+    window.location.replace(window.location.hostname.endsWith('github.io')
+      ? 'https://e-notarte.github.io/rii-admin-forms/admin-forms/index.html'
+      : '../Admin Request Mgt/admin-forms/index.html');
+    return;
+  }
+
+  currentUser = userData.user;
+  try {
+    const record = await fetchWorkspace();
+    if (record) {
+      cloudVersion = Number(record.version);
+      const pending = localStorage.getItem(PENDING_KEY) === 'true';
+      const baseline = readBaseline();
+      if (pending && (!baseline || baseline.version !== cloudVersion)) {
+        writesBlocked = true;
+        setStatus('Sync conflict: export a backup before reloading');
+      } else {
+        if (!pending) {
+          applyFleetState(record.state);
+          saveBaseline(record.state, cloudVersion);
+        }
+        setStatus('Fleet shared workspace is synchronized');
+      }
+    } else {
+      cloudVersion = 0;
+      await saveWorkspace();
+    }
+  } catch (error) {
+    setStatus(`Fleet cloud unavailable: ${error.message}`);
+  }
+
+  supabase.channel('fleet-management-shared')
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: TABLE_NAME,
+      filter: `id=eq.${WORKSPACE_ID}`,
+    }, (payload) => {
+      if (payload.eventType === 'DELETE') {
+        writesBlocked = true;
+        setStatus('Shared Fleet workspace was deleted');
+        return;
+      }
+      const remoteVersion = Number(payload.new?.version);
+      if (!Number.isInteger(remoteVersion) || remoteVersion <= cloudVersion) return;
+      if (localStorage.getItem(PENDING_KEY) === 'true') {
+        writesBlocked = true;
+        setStatus('Sync conflict: export a backup before reloading');
+        return;
+      }
+      try {
+        applyFleetState(payload.new.state);
+        cloudVersion = remoteVersion;
+        saveBaseline(payload.new.state, cloudVersion);
+        setStatus('Fleet shared data updated from another session');
+      } catch (error) {
+        setStatus(`Unable to apply Fleet update: ${error.message}`);
+      }
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') setStatus('Fleet Realtime connected');
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        setStatus('Fleet Realtime unavailable; fallback sync remains active');
+      }
+    });
+}
+
+exportButton?.addEventListener('click', () => {
+  const payload = {
+    module: 'fleet-management',
+    exported_at: new Date().toISOString(),
+    state: collectFleetState(),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `fleet-management-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+importButton?.addEventListener('click', () => importFile?.click());
+importFile?.addEventListener('change', async () => {
+  const file = importFile.files?.[0];
+  if (!file) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    if (payload.module !== 'fleet-management' || !payload.state) {
+      throw new Error('This backup is not a Fleet management backup.');
+    }
+    applyFleetState(payload.state);
+    localStorage.setItem(PENDING_KEY, 'true');
+    setStatus('Fleet backup imported; changes pending sync');
+    await saveWorkspace();
+  } catch (error) {
+    setStatus(`Fleet backup import failed: ${error.message}`);
+  } finally {
+    importFile.value = '';
+  }
+});
+
+window.addEventListener('online', () => {
+  saveWorkspace().catch((error) => setStatus(`Fleet retry failed: ${error.message}`));
+});
+window.addEventListener('beforeunload', () => {
+  if (!writesBlocked && Object.keys(collectFleetState()).length > 0) {
+    localStorage.setItem(PENDING_KEY, 'true');
+  }
+});
+
+initialize().catch((error) => setStatus(`Fleet initialization failed: ${error.message}`));

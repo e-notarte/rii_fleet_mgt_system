@@ -145,7 +145,7 @@
       <span id="fleetCloudStatus" role="status">Checking shared workspace...</span>
       <button type="button" id="fleetExportBackup">Export Backup</button>
       <button type="button" id="fleetImportBackup">Import Backup</button>
-      <a href="../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top">Back to Admin Request Mgt</a>
+      <a id="backToAdminLink" href="../Admin Request Mgt/admin-forms/admin-dashboard.html" target="_top">Back to Admin Request Mgt</a>
     </div>
   </header>
   <input type="file" id="fleetImportFile" accept=".json,application/json" hidden>
@@ -176,7 +176,14 @@
         'view-vehicle-insurance',
         'view-lessees'
       ]);
-      const dashboardPath = document.body.dataset.dashboardPath;
+      const isGitHubPages = window.location.hostname.endsWith('github.io');
+      const dashboardPath = isGitHubPages
+        ? 'https://e-notarte.github.io/rii-admin-forms/admin-forms/admin-dashboard.html'
+        : document.body.dataset.dashboardPath;
+      const backToAdminLink = document.getElementById('backToAdminLink');
+      if (backToAdminLink && isGitHubPages) {
+        backToAdminLink.href = dashboardPath;
+      }
       const dashboard = document.getElementById('fleetDashboard');
       const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
 
