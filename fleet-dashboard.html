@@ -202,7 +202,26 @@
       font-weight: 600;
     }
 
-    main { min-width: 0; min-height: 0; background: #f4f7fb; }
+    main {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      background: #f4f7fb;
+    }
+
+    .frame-loading {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      background: #f4f7fb;
+      color: #475569;
+      font-size: var(--text-base);
+      font-weight: 500;
+    }
+
+    .frame-loading[hidden] { display: none; }
 
     iframe {
       display: block;
@@ -211,7 +230,11 @@
       min-height: 0;
       border: 0;
       background: #f4f7fb;
+      opacity: 0;
+      transition: opacity 0.16s ease;
     }
+
+    iframe.is-ready { opacity: 1; }
 
     @media (max-width: 760px) {
       body { height: auto; min-height: 100vh; min-height: 100dvh; overflow: auto; }
@@ -264,6 +287,7 @@
       </div>
     </nav>
     <main>
+      <div class="frame-loading" id="fleetFrameLoading" role="status" aria-live="polite">Loading Fleet workspace...</div>
       <iframe id="fleetDashboard" title="Fleet management dashboard" referrerpolicy="same-origin"></iframe>
     </main>
   </div>
@@ -288,52 +312,119 @@
         backToAdminLink.href = dashboardPath;
       }
       const dashboard = document.getElementById('fleetDashboard');
+      const frameLoading = document.getElementById('fleetFrameLoading');
       const buttons = Array.from(document.querySelectorAll('nav button[data-view]'));
+      let activeView = 'view-vehicle';
+      let loadedFrameView = null;
+      let dashboardStarted = false;
+      let dashboardLoading = false;
+      let canControlFrame = false;
+
+      function setFrameReady(isReady) {
+        dashboard.classList.toggle('is-ready', isReady);
+        if (frameLoading) frameLoading.hidden = isReady;
+      }
+
+      function applyPortalStyle(dashboardDocument) {
+        if (!dashboardDocument || dashboardDocument.getElementById('fleetPortalShellStyle')) return;
+        const portalStyle = dashboardDocument.createElement('style');
+        portalStyle.id = 'fleetPortalShellStyle';
+        portalStyle.textContent = [
+          '.header, .sidebar, .footer, #view-dashboard { display: none !important; }',
+          'main { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }',
+          '.content { margin: 0 !important; padding: 12px !important; }',
+          '.fleet-sched-shell { padding: 14px 16px !important; }',
+          '.fleet-sched-header { gap: 10px !important; margin-bottom: 12px !important; }',
+          '.fleet-sched-kpi-grid { gap: 8px !important; margin-bottom: 12px !important; }',
+          '.fleet-sched-kpi-card { padding: 10px 12px !important; }',
+          '#view-vehicle-insurance .fleet-sched-toolbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 8px !important; }',
+          '#view-vehicle-insurance .fleet-sched-filters { display: grid !important; grid-template-columns: minmax(180px, 1.3fr) repeat(3, minmax(120px, 1fr)); gap: 8px !important; }',
+          '#view-vehicle-insurance .fleet-sched-search-wrap { min-width: 0 !important; max-width: none !important; }',
+          '#view-vehicle-insurance .fleet-sched-filters select { width: 100% !important; min-width: 0 !important; }',
+          '#view-vehicle-insurance .fleet-sched-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 0.68rem !important; }',
+          '#view-vehicle-insurance .fleet-sched-table th { width: auto !important; min-width: 0 !important; padding: 7px 5px !important; white-space: normal !important; overflow-wrap: anywhere; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(1) { width: 14% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(2) { width: 10% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(3) { width: 13% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(4), #view-vehicle-insurance .fleet-sched-table tr > :nth-child(5) { width: 9% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(6) { width: 10% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(7) { width: 9% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(8) { width: 10% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(9) { width: 16% !important; }',
+          '#view-vehicle-insurance .fleet-sched-table td:last-child > div { gap: 3px !important; }',
+          '#view-vehicle-insurance .fleet-sched-table td:last-child .fleet-sched-row-btn { padding: 4px 5px !important; font-size: 0.65rem !important; }',
+          '@media (max-width: 760px) { #view-vehicle-insurance .fleet-sched-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-vehicle-insurance .fleet-sched-table { min-width: 800px !important; table-layout: auto !important; } }',
+        ].join('\n');
+        dashboardDocument.head.appendChild(portalStyle);
+      }
+
+      function activateInFrame(viewId) {
+        try {
+          const dashboardWindow = dashboard.contentWindow;
+          const dashboardDocument = dashboard.contentDocument;
+          if (!dashboardWindow || !dashboardDocument || !dashboardDocument.querySelector('#view-vehicle')) {
+            return 'unavailable';
+          }
+          const targetView = dashboardDocument.getElementById(viewId);
+          if (!targetView) return 'missing';
+
+          if (typeof dashboardWindow.switchView === 'function') {
+            dashboardWindow.switchView(viewId);
+          }
+
+          if (!targetView.classList.contains('active')) {
+            dashboardDocument.querySelectorAll('.view-section.active').forEach(section => {
+              section.classList.remove('active');
+            });
+            targetView.classList.add('active');
+          }
+
+          dashboardDocument.documentElement.scrollTop = 0;
+          dashboardDocument.body.scrollTop = 0;
+          return 'switched';
+        } catch (error) {
+          return 'unavailable';
+        }
+      }
 
       dashboard.addEventListener('load', () => {
+        dashboardLoading = false;
         try {
           const dashboardDocument = dashboard.contentDocument;
-          if (!dashboardDocument || !dashboardDocument.querySelector('#view-vehicle')) return;
-          const portalStyle = dashboardDocument.createElement('style');
-          portalStyle.textContent = [
-            '.header, .sidebar { display: none !important; }',
-            'main { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }',
-            '.content { margin: 0 !important; padding: 12px !important; }',
-            '.footer { display: none !important; }',
-            '.fleet-sched-shell { padding: 14px 16px !important; }',
-            '.fleet-sched-header { gap: 10px !important; margin-bottom: 12px !important; }',
-            '.fleet-sched-kpi-grid { gap: 8px !important; margin-bottom: 12px !important; }',
-            '.fleet-sched-kpi-card { padding: 10px 12px !important; }',
-            '#view-vehicle-insurance .fleet-sched-toolbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 8px !important; }',
-            '#view-vehicle-insurance .fleet-sched-filters { display: grid !important; grid-template-columns: minmax(180px, 1.3fr) repeat(3, minmax(120px, 1fr)); gap: 8px !important; }',
-            '#view-vehicle-insurance .fleet-sched-search-wrap { min-width: 0 !important; max-width: none !important; }',
-            '#view-vehicle-insurance .fleet-sched-filters select { width: 100% !important; min-width: 0 !important; }',
-            '#view-vehicle-insurance .fleet-sched-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 0.68rem !important; }',
-            '#view-vehicle-insurance .fleet-sched-table th { width: auto !important; min-width: 0 !important; padding: 7px 5px !important; white-space: normal !important; overflow-wrap: anywhere; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(1) { width: 14% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(2) { width: 10% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(3) { width: 13% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(4), #view-vehicle-insurance .fleet-sched-table tr > :nth-child(5) { width: 9% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(6) { width: 10% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(7) { width: 9% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(8) { width: 10% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(9) { width: 16% !important; }',
-            '#view-vehicle-insurance .fleet-sched-table td:last-child > div { gap: 3px !important; }',
-            '#view-vehicle-insurance .fleet-sched-table td:last-child .fleet-sched-row-btn { padding: 4px 5px !important; font-size: 0.65rem !important; }',
-            '@media (max-width: 760px) { #view-vehicle-insurance .fleet-sched-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-vehicle-insurance .fleet-sched-table { min-width: 800px !important; table-layout: auto !important; } }',
-          ].join('\n');
-          dashboardDocument.head.appendChild(portalStyle);
+          if (!dashboardDocument || !dashboardDocument.querySelector('#view-vehicle')) {
+            canControlFrame = false;
+            return;
+          }
+          applyPortalStyle(dashboardDocument);
+          canControlFrame = true;
+          activateInFrame(activeView);
         } catch (error) {
+          canControlFrame = false;
           console.error('Unable to apply the Fleet portal layout to the dashboard.', error);
+          if (activeView !== loadedFrameView) {
+            loadDashboardFrame(activeView);
+            return;
+          }
+        } finally {
+          if (!dashboardLoading) setFrameReady(true);
         }
       });
 
-      function showView(viewId, updateAddress) {
-        const selectedView = allowedViews.has(viewId) ? viewId : 'view-vehicle';
+      function loadDashboardFrame(selectedView) {
+        dashboardStarted = true;
+        dashboardLoading = true;
+        canControlFrame = false;
+        loadedFrameView = selectedView;
+        setFrameReady(false);
         const dashboardUrl = new URL(dashboardPath, window.location.href);
         dashboardUrl.searchParams.set('view', selectedView);
         dashboardUrl.searchParams.set('fleetPortal', '1');
         dashboard.src = dashboardUrl.href;
+      }
+
+      function showView(viewId, updateAddress) {
+        const selectedView = allowedViews.has(viewId) ? viewId : 'view-vehicle';
+        activeView = selectedView;
 
         buttons.forEach(button => {
           if (button.dataset.view === selectedView) {
@@ -349,6 +440,21 @@
           pageUrl.searchParams.set('view', selectedView);
           window.history.replaceState(null, '', pageUrl);
         }
+
+        if (!dashboardStarted) {
+          loadDashboardFrame(selectedView);
+          return;
+        }
+
+        if (dashboardLoading) return;
+
+        if (canControlFrame) {
+          const result = activateInFrame(selectedView);
+          if (result !== 'unavailable') return;
+          canControlFrame = false;
+        }
+
+        loadDashboardFrame(selectedView);
       }
 
       buttons.forEach(button => {
