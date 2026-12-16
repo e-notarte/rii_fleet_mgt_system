@@ -504,6 +504,7 @@
           '#view-vehicle-insurance .fleet-sched-table tr > :nth-child(9) { width: 16% !important; }',
           '#view-vehicle-insurance .fleet-sched-table td:last-child > div { gap: 3px !important; }',
           '#view-vehicle-insurance .fleet-sched-table td:last-child .fleet-sched-row-btn { padding: 4px 5px !important; font-size: 0.65rem !important; }',
+          '.kra-detail-table thead tr, .kra-detail-table thead th { background: #1E355F !important; color: #ffffff !important; border-color: #1E355F !important; }',
           '@media (max-width: 760px) { #view-vehicle-insurance .fleet-sched-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-vehicle-insurance .fleet-sched-table { min-width: 800px !important; table-layout: auto !important; } }',
         ].join('\n');
         dashboardDocument.head.appendChild(portalStyle);
@@ -571,6 +572,27 @@
         const indexes = table && getTripTicketColumnIndexes(table);
         if (!indexes) return;
 
+        // Detect whether admin-dashboard.html already provides native KPI 4/5 Completion & Submission Status dropdowns
+        const hasNativeStatusColumn = Boolean(
+          table.querySelector('select[onchange*="quickUpdateTripTicketStatus"]') ||
+          Array.from(indexes.headerRow.cells).some(cell => cell.textContent.trim().toLowerCase().includes('completion status'))
+        );
+
+        if (hasNativeStatusColumn) {
+          // Only shorten the Vehicle column to Plate No. without injecting a duplicate status column
+          Array.from(tableBody.rows).forEach(row => {
+            if (row.cells.length === 1 && row.cells[0].colSpan > 1) return;
+            const vehicleCell = indexes.vehicle >= 0 ? row.cells[indexes.vehicle] : null;
+            if (vehicleCell) {
+              const plateNumber = getVehiclePlate(vehicleCell.textContent);
+              if (plateNumber !== '—' && vehicleCell.textContent.trim() !== plateNumber) {
+                vehicleCell.textContent = plateNumber;
+              }
+            }
+          });
+          return;
+        }
+
         if (indexes.status < 0) {
           const statusHeader = dashboardDocument.createElement('th');
           statusHeader.textContent = 'Submission Status';
@@ -631,7 +653,8 @@
           const isOnTime = selectedStatus === 'on-time';
           const isOverdue = selectedStatus === 'overdue';
           const color = isOnTime ? '#15803d' : isOverdue ? '#dc2626' : '#475569';
-          statusButton.textContent = isOnTime ? 'On Time' : isOverdue ? 'Overdue' : 'Set Status';
+          const statusLabel = isOnTime ? 'On Time' : isOverdue ? 'Overdue' : 'Set Status';
+          if (statusButton.textContent !== statusLabel) statusButton.textContent = statusLabel;
           statusButton.disabled = !fleetWorkspaceReady;
           statusButton.setAttribute('aria-pressed', String(isOnTime || isOverdue));
           statusButton.setAttribute(
@@ -670,6 +693,21 @@
 
         const render = () => renderTripTicketTable(dashboardDocument);
         render();
+        if (!dashboardDocument.documentElement.dataset.fleetPortalListenersBound) {
+          dashboardDocument.documentElement.dataset.fleetPortalListenersBound = 'true';
+          dashboardDocument.addEventListener('change', event => {
+            const target = event.target;
+            if (target?.matches?.('select[onchange*="quickUpdateTripTicketStatus"]')) {
+              setTimeout(() => window.dispatchEvent(new Event('fleet-data-changed')), 150);
+            }
+          });
+          dashboardDocument.addEventListener('click', event => {
+            const kraSaveBtn = event.target.closest?.('button[onclick*="saveKra2Incident"], button[onclick*="saveKra3Feedback"], button[onclick*="saveLtoRecord"], button[onclick*="deleteKra2Incident"], button[onclick*="deleteKra3Feedback"]');
+            if (kraSaveBtn) {
+              setTimeout(() => window.dispatchEvent(new Event('fleet-data-changed')), 300);
+            }
+          });
+        }
         dashboardDocument.addEventListener('click', event => {
           const statusButton = event.target.closest?.('button[data-fleet-dtt-status-toggle]');
           if (!statusButton || statusButton.disabled) return;
@@ -697,7 +735,11 @@
       function refreshTripTicketStatuses() {
         try {
           const dashboardDocument = dashboard.contentDocument;
+          const dashboardWindow = dashboard.contentWindow;
           if (dashboardDocument) renderTripTicketTable(dashboardDocument);
+          if (dashboardWindow && typeof dashboardWindow.renderDriverKpiBoard === 'function') {
+            dashboardWindow.renderDriverKpiBoard();
+          }
         } catch (error) {
           console.error('Unable to refresh Fleet trip-ticket statuses.', error);
         }
