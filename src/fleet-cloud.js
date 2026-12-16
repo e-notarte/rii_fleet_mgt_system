@@ -30,6 +30,10 @@ const statusElement = document.getElementById('fleetCloudStatus');
 const exportButton = document.getElementById('fleetExportBackup');
 const importButton = document.getElementById('fleetImportBackup');
 const importFile = document.getElementById('fleetImportFile');
+const accountNameElement = document.getElementById('fleetAccountName');
+const accountMenuNameElement = document.getElementById('fleetAccountMenuName');
+const accountMenuEmailElement = document.getElementById('fleetAccountMenuEmail');
+const accountAvatarElement = document.getElementById('fleetAccountAvatar');
 
 function setStatus(message) {
   if (statusElement) statusElement.textContent = message;
@@ -171,7 +175,17 @@ async function initialize() {
 
   sessionStorage.setItem('isAuthenticated', 'true');
   sessionStorage.setItem('userRole', profile.role);
-  sessionStorage.setItem('userFullName', profile.full_name || userData.user.email || 'Administrator');
+  const accountName = String(profile.full_name || userData.user.email || 'Fleet Admin').trim();
+  const accountEmail = String(userData.user.email || 'Administrator').trim();
+  sessionStorage.setItem('userFullName', accountName);
+  sessionStorage.setItem('fleet-user-email', accountEmail);
+  if (accountNameElement) accountNameElement.textContent = accountName;
+  if (accountMenuNameElement) accountMenuNameElement.textContent = accountName;
+  if (accountMenuEmailElement) accountMenuEmailElement.textContent = accountEmail;
+  if (accountAvatarElement) {
+    const initials = accountName.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase();
+    accountAvatarElement.textContent = initials || 'FA';
+  }
   currentUser = userData.user;
   window.dispatchEvent(new Event('fleet-auth-ready'));
   supabase.auth.onAuthStateChange((event) => {
@@ -179,6 +193,7 @@ async function initialize() {
       sessionStorage.removeItem('isAuthenticated');
       sessionStorage.removeItem('userRole');
       sessionStorage.removeItem('userFullName');
+      sessionStorage.removeItem('fleet-user-email');
       window.location.replace('./index.html');
     }
   });
@@ -252,6 +267,7 @@ document.getElementById('fleetSignOut')?.addEventListener('click', async (event)
     sessionStorage.removeItem('isAuthenticated');
     sessionStorage.removeItem('userRole');
     sessionStorage.removeItem('userFullName');
+    sessionStorage.removeItem('fleet-user-email');
     window.location.replace('./index.html');
   } catch (error) {
     button.disabled = false;
