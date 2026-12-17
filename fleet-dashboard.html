@@ -683,6 +683,8 @@
           return null;
         }
 
+        const render = () => renderTripTicketTable(dashboardDocument);
+        render();
         const observeOptions = { childList: true };
         let observer = null;
         let pendingFrame = 0;
@@ -739,7 +741,22 @@
             }
           });
         }
+        dashboardDocument.addEventListener('click', event => {
+          const statusButton = event.target.closest?.('button[data-fleet-dtt-status-toggle]');
+          if (!statusButton || statusButton.disabled) return;
+          const rowKey = statusButton.dataset.fleetDttRecordKey;
+          if (!rowKey) return;
 
+          try {
+            const statuses = readTripTicketStatuses();
+            statuses[rowKey] = statuses[rowKey] === 'on-time' ? 'overdue' : 'on-time';
+            localStorage.setItem(tripTicketStatusKey, JSON.stringify(statuses));
+            render();
+            window.dispatchEvent(new Event('fleet-data-changed'));
+          } catch (error) {
+            console.error('Unable to save the trip-ticket submission status.', error);
+            const statusElement = document.getElementById('fleetCloudStatus');
+            if (statusElement) statusElement.textContent = `Unable to save DTT status: ${error.message}`;
         return {
           disconnect() {
             if (pendingFrame) {
@@ -748,6 +765,11 @@
             }
             if (observer) observer.disconnect();
           }
+        });
+
+        const observer = new MutationObserver(render);
+        observer.observe(tableBody, { childList: true, subtree: true, characterData: true });
+        return observer;
         };
       }
 
@@ -1068,6 +1090,8 @@
         try {
           const dashboardDocument = dashboard.contentDocument;
           const dashboardWindow = dashboard.contentWindow;
+          if (dashboardDocument) renderTripTicketTable(dashboardDocument);
+          if (dashboardWindow && typeof dashboardWindow.renderDriverKpiBoard === 'function') {
           if (dashboardDocument && activeView === 'view-trip-tickets') {
             renderTripTicketTable(dashboardDocument);
           }
