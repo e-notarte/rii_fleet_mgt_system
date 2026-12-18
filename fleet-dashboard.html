@@ -313,10 +313,12 @@
       z-index: 1;
       display: grid;
       place-items: center;
+      padding: 24px;
       background: #f4f7fb;
       color: #475569;
       font-size: var(--text-base);
       font-weight: 500;
+      text-align: center;
     }
 
     .frame-loading[hidden] { display: none; }
@@ -741,36 +743,7 @@
             }
           });
         }
-        dashboardDocument.addEventListener('click', event => {
-          const statusButton = event.target.closest?.('button[data-fleet-dtt-status-toggle]');
-          if (!statusButton || statusButton.disabled) return;
-          const rowKey = statusButton.dataset.fleetDttRecordKey;
-          if (!rowKey) return;
-
-          try {
-            const statuses = readTripTicketStatuses();
-            statuses[rowKey] = statuses[rowKey] === 'on-time' ? 'overdue' : 'on-time';
-            localStorage.setItem(tripTicketStatusKey, JSON.stringify(statuses));
-            render();
-            window.dispatchEvent(new Event('fleet-data-changed'));
-          } catch (error) {
-            console.error('Unable to save the trip-ticket submission status.', error);
-            const statusElement = document.getElementById('fleetCloudStatus');
-            if (statusElement) statusElement.textContent = `Unable to save DTT status: ${error.message}`;
-        return {
-          disconnect() {
-            if (pendingFrame) {
-              window.cancelAnimationFrame(pendingFrame);
-              pendingFrame = 0;
-            }
-            if (observer) observer.disconnect();
-          }
-        });
-
-        const observer = new MutationObserver(render);
-        observer.observe(tableBody, { childList: true, subtree: true, characterData: true });
         return observer;
-        };
       }
 
       function escapePrintHtml(value) {
@@ -1091,10 +1064,6 @@
           const dashboardDocument = dashboard.contentDocument;
           const dashboardWindow = dashboard.contentWindow;
           if (dashboardDocument) renderTripTicketTable(dashboardDocument);
-          if (dashboardWindow && typeof dashboardWindow.renderDriverKpiBoard === 'function') {
-          if (dashboardDocument && activeView === 'view-trip-tickets') {
-            renderTripTicketTable(dashboardDocument);
-          }
           if (dashboardWindow && activeView === 'view-driver-kra' && typeof dashboardWindow.renderDriverKpiBoard === 'function') {
             dashboardWindow.renderDriverKpiBoard();
           }
@@ -1148,6 +1117,9 @@
           const dashboardDocument = dashboard.contentDocument;
           if (!dashboardDocument || !dashboardDocument.querySelector('#view-vehicle')) {
             canControlFrame = false;
+            if (frameLoading) {
+              frameLoading.textContent = 'Fleet dashboard not found. Add Admin Request Mgt/admin-forms/admin-dashboard.html to this workspace.';
+            }
             return;
           }
           applyPortalStyle(dashboardDocument);
@@ -1164,7 +1136,7 @@
             return;
           }
         } finally {
-          if (!dashboardLoading) setFrameReady(true);
+          if (!dashboardLoading && canControlFrame) setFrameReady(true);
         }
       });
 
